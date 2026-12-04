@@ -15,6 +15,10 @@ module ErxanDesk
   DR_H   = 100  # суырма қуысының биіктігі (фасад ≈ 96)
   DR_LEN = 400  # бағыттауыштың (направляющая) ұзындығы (колоннаға тимеуі үшін 400)
   RUN    = 13   # шарикті бағыттауышқа әр жақтан саңылау
+  # Верхний шкаф (үстелдің үстінде, колоннаның баспалдағынан оң шетке дейін)
+  UP_D  = 250   # тереңдігі (есікпен бірге)
+  UP_Z  = 1250  # еденнен шкафтың астына дейін (үстелден 50 см жоғары)
+  UP_H  = 700   # шкафтың биіктігі
 
   def self.part(parent, name, xy, z0, h, mat)
     g = parent.entities.add_group
@@ -55,6 +59,29 @@ module ErxanDesk
     end
   end
 
+  # Верхний шкаф: 2 есік, 1 полка, артқы ДВП, колонна жағындағы апшивка
+  def self.upper(desk_parent, x1, body, front, metal)
+    g = desk_parent.add_group
+    g.name = "Верхний шкаф #{x1 - NW}x#{UP_D}x#{UP_H}"
+    xa = NW; xb = x1; za = UP_Z; zb = UP_Z + UP_H
+    yb = UP_D - S                     # корпустың алдыңғы шеті (есік алдында)
+    box(g, 'Шкаф: сол бүйір', xa, xa + S, 0, yb, za, zb, body)
+    box(g, 'Шкаф: оң бүйір', xb - S, xb, 0, yb, za, zb, body)
+    box(g, 'Шкаф: қақпағы', xa + S, xb - S, 4, yb, zb - S, zb, body)
+    box(g, 'Шкаф: түбі', xa + S, xb - S, 4, yb, za, za + S, body)
+    box(g, 'Шкаф: полка', xa + S, xb - S, 4, yb - 20, (za + zb) / 2.0 - S / 2.0, (za + zb) / 2.0 + S / 2.0, body)
+    box(g, 'Шкаф: артқы ДВП', xa + S, xb - S, 0, 4, za + S, zb - S, body)
+    xm = (xa + xb) / 2.0
+    [[xa + 2, xm - 1.5], [xm + 1.5, xb - 2]].each_with_index do |(a, b), i|
+      n = i + 1
+      box(g, "Шкаф: есік #{n}", a, b, yb, UP_D, za + 2, zb - 2, front)
+      hx = n == 1 ? b - 30 : a + 30       # тұтқа есіктің ішкі шетінде, төменгі жағында
+      box(g, "Шкаф: тұтқа #{n}", hx - 5, hx + 5, UP_D, UP_D + 12, za + 40, za + 168, metal)
+    end
+    # колоннаның алдындағы бос жерді жабатын апшивка (шкафтың алдыңғы бетімен бір сызықта)
+    box(g, 'Апшивка (колонна жағы)', 0, xa, yb, UP_D, za, zb, body)
+  end
+
   def self.mat(model, name, rgb)
     m = model.materials[name] || model.materials.add(name)
     m.color = Sketchup::Color.new(*rgb)
@@ -75,7 +102,9 @@ module ErxanDesk
     part(desk, 'Сол бүйір', [[0, ND], [S, ND], [S, D], [0, D]], 0, zt, white)
     part(desk, 'Оң бүйір', [[x1 - S, 0], [x1, 0], [x1, D], [x1 - S, D]], 0, zt, white)
     part(desk, 'Артқы царга', [[NW, 0], [x1 - S, 0], [x1 - S, S], [NW, S]], zt - CH, CH, white)
-    drawers(desk, x1, zt, white, oak, mat(model, 'Тұтқа', [90, 90, 95]))
+    metal = mat(model, 'Тұтқа', [90, 90, 95])
+    drawers(desk, x1, zt, white, oak, metal)
+    upper(model.active_entities, x1, white, oak, metal)
 
     if WALLS
       w = model.active_entities.add_group

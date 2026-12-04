@@ -16,6 +16,7 @@ MATERIALS = {
     "tutqa": ("Тұтқа", (90, 90, 95), 1.0),
 }
 DR_H, DR_LEN, RUN = 100, 400, 13  # суырма қуысының биіктігі, бағыттауыш, саңылау
+UP_D, UP_Z, UP_H = 250, 1250, 700  # верхний шкаф: тереңдігі, еденнен биіктігі, өз биіктігі
 
 zt = H - T
 PARTS = [  # (атауы, материал, табан нүктелері (x, y), z0, биіктік)
@@ -58,9 +59,31 @@ def drawer_parts():
     return out
 
 
+def upper_parts():
+    xa, xb, za, zb, yb = NW, X1, UP_Z, UP_Z + UP_H, UP_D - S
+    zm = (za + zb) / 2
+    xm = (xa + xb) / 2
+    out = [
+        rect("Шкаф: сол бүйір", "ldsp_ak", xa, xa + S, 0, yb, za, zb),
+        rect("Шкаф: оң бүйір", "ldsp_ak", xb - S, xb, 0, yb, za, zb),
+        rect("Шкаф: қақпағы", "ldsp_ak", xa + S, xb - S, 4, yb, zb - S, zb),
+        rect("Шкаф: түбі", "ldsp_ak", xa + S, xb - S, 4, yb, za, za + S),
+        rect("Шкаф: полка", "ldsp_ak", xa + S, xb - S, 4, yb - 20, zm - S / 2, zm + S / 2),
+        rect("Шкаф: артқы ДВП", "ldsp_ak", xa + S, xb - S, 0, 4, za + S, zb - S),
+    ]
+    for n, (a, b) in enumerate([(xa + 2, xm - 1.5), (xm + 1.5, xb - 2)], 1):
+        hx = b - 30 if n == 1 else a + 30
+        out += [
+            rect(f"Шкаф: есік {n}", "ldsp_dub", a, b, yb, UP_D, za + 2, zb - 2),
+            rect(f"Шкаф: тұтқа {n}", "tutqa", hx - 5, hx + 5, UP_D, UP_D + 12, za + 40, za + 168),
+        ]
+    out.append(rect("Апшивка (колонна жағы)", "ldsp_ak", 0, xa, yb, UP_D, za, zb))
+    return out
+
+
 N_DESK = 4
-PARTS[N_DESK:N_DESK] = drawer_parts()
-N_DESK += len(drawer_parts())
+PARTS[N_DESK:N_DESK] = drawer_parts() + upper_parts()
+N_DESK += len(drawer_parts()) + len(upper_parts())
 
 
 def area(poly):
