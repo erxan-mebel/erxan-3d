@@ -16,8 +16,13 @@ STEP2 = 660 # үлкен баспалдақтың негізгі қабырға�
 WALLS = true # колонна мен қабырғаны шамамен сызу (керек болмаса — false)
 
 module ErxanDesk
-  def self.mm(v) = v.mm
-  def self.depth_at(x) = D1 + (D2 - D1) * x.to_f / L
+  def self.mm(v)
+    v.mm
+  end
+
+  def self.depth_at(x)
+    D1 + (D2 - D1) * x.to_f / L
+  end
 
   def self.part(parent, name, xy, z0, h, mat)
     g = parent.entities.add_group
