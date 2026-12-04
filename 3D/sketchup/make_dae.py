@@ -15,7 +15,7 @@ MATERIALS = {
     "kabyrga": ("Қабырға", (200, 198, 192), 1.0),
     "tutqa": ("Тұтқа", (90, 90, 95), 1.0),
 }
-DR_H, DR_LEN, RUN = 100, 450, 13  # суырма қуысының биіктігі, бағыттауыш, саңылау
+DR_H, DR_LEN, RUN = 100, 400, 13  # суырма қуысының биіктігі, бағыттауыш, саңылау
 
 zt = H - T
 PARTS = [  # (атауы, материал, табан нүктелері (x, y), z0, биіктік)
@@ -36,14 +36,13 @@ def rect(name, mat, xa, xb, ya, yb, za, zb):
 
 
 def drawer_parts():
-    xl, xr, zb = NW, X1 - S, zt - DR_H
-    xm = (xl + S + xr) / 2
+    xl, xr, zb = S, X1 - S, zt - DR_H
+    xm = (xl + xr) / 2
     out = [
-        rect("Суырма: сол қабырғаша", "ldsp_ak", xl, xl + S, S, D, zb, zt),
         rect("Суырма: ортаңғы қабырғаша", "ldsp_ak", xm - S / 2, xm + S / 2, S, D, zb, zt),
-        rect("Суырма: түбі (полка)", "ldsp_ak", xl, xr, S, D, zb - S, zb),
+        ("Суырма: түбі (полка)", "ldsp_ak", [(NW, S), (xr, S), (xr, D), (xl, D), (xl, ND), (NW, ND)], zb - S, S),
     ]
-    for n, (a, b) in enumerate([(xl + S, xm - S / 2), (xm + S / 2, xr)], 1):
+    for n, (a, b) in enumerate([(xl, xm - S / 2), (xm + S / 2, xr)], 1):
         hx = (a + b) / 2
         ca, cb, y1 = a + RUN, b - RUN, D - S
         y0, cz0, cz1 = y1 - DR_LEN, zb + 8, zt - 20

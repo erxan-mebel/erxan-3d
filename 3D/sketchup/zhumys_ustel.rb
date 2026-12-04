@@ -13,7 +13,7 @@ module ErxanDesk
   WALLS = true  # қабырғаны да салу
   # Суырмалар (үстел бетінің астында, 3 м қабырға жағында, 2 дана қатар)
   DR_H   = 100  # суырма қуысының биіктігі (фасад ≈ 96)
-  DR_LEN = 450  # бағыттауыштың (направляющая) ұзындығы
+  DR_LEN = 400  # бағыттауыштың (направляющая) ұзындығы (колоннаға тимеуі үшін 400)
   RUN    = 13   # шарикті бағыттауышқа әр жақтан саңылау
 
   def self.part(parent, name, xy, z0, h, mat)
@@ -34,13 +34,13 @@ module ErxanDesk
   def self.drawers(desk, x1, zt, body, front, metal)
     g = desk.entities.add_group
     g.name = 'Суырмалар 2 дана'
-    xl = NW; xr = x1 - S            # оң бүйірдің ішкі беті
+    xl = S; xr = x1 - S             # сол және оң бүйірдің ішкі беті
     zb = zt - DR_H                  # қуыстың асты
-    box(g, 'Суырма: сол қабырғаша', xl, xl + S, S, D, zb, zt, body)
-    xm = (xl + S + xr) / 2.0
+    xm = (xl + xr) / 2.0
     box(g, 'Суырма: ортаңғы қабырғаша', xm - S / 2.0, xm + S / 2.0, S, D, zb, zt, body)
-    box(g, 'Суырма: түбі (полка)', xl, xr, S, D, zb - S, zb, body)
-    [[xl + S, xm - S / 2.0], [xm + S / 2.0, xr]].each_with_index do |(a, b), i|
+    # полка колоннаның 15x15 баспалдағына кесілген
+    part(g, 'Суырма: түбі (полка)', [[NW, S], [xr, S], [xr, D], [xl, D], [xl, ND], [NW, ND]], zb - S, S, body)
+    [[xl, xm - S / 2.0], [xm + S / 2.0, xr]].each_with_index do |(a, b), i|
       n = i + 1
       box(g, "Фасад #{n}", a + 2, b - 2, D - S, D, zb + 2, zt - 2, front)
       hx = (a + b) / 2.0
