@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COLORS, PATTERNS, swatchCss, colorName, patternThumb, setOnTextureUpdate } from './facade.js';
-import { DEFAULT_ROOM, FLOOR_OPTIONS, WALL_COLORS, buildRoom } from './room.js';
+import { DEFAULT_ROOM, FLOOR_OPTIONS, WALL_COLORS, buildRoom, roomWalls, roomCuts, roomCorners, stepCut } from './room.js';
 import { CATALOG, GROUPS, TONES, HOBS, TV_SIZES, getDef, newItem, setNextId, takeId, buildItem, halfExtents, footprint, totalHeight } from './cabinet.js';
 
 const $ = (s) => document.querySelector(s);
@@ -193,36 +193,57 @@ function rebuildAll() {
 
 function getItem(id) { return state.items.find((i) => i.id === id); }
 
-// Жаңа шкафты артқы қабырғаға, басқаларынан кейін бос орынға қою
+// Жаңа шкафты қабырғаға, басқаларынан кейін бос орынға қою (алдымен артқы қабырғалар, ұзыны бірінші)
 function addItem(kind) {
   const it = newItem(kind);
   const def = getDef(kind);
-  const { hx, hz } = halfExtents(it);
+  const done = () => { state.items.push(it); syncItem(it); select(it.id); commit(); };
   if (def.corner) {
-    // Бұрыштық шкаф: бос бұрышқа (алдымен сол, сосын оң)
-    const leftBusy = state.items.some((o) => getDef(o.kind).place === def.place && o.x - halfExtents(o).hx < hx && o.z - halfExtents(o).hz < hz);
-    if (leftBusy && state.room.walls.right) { it.rot = 3; const e = halfExtents(it); it.x = state.room.W - e.hx; it.z = e.hz; }
-    else { it.x = hx; it.z = hz; }
-    state.items.push(it);
-    syncItem(it);
-    select(it.id);
-    commit();
-    return;
+    // Бұрыштық шкаф: бос бұрышқа
+    const free = roomCorners(state.room).find((c) => {
+      const t = { ...it, rot: c.rot };
+      const { hx, hz } = halfExtents(t);
+      const cx = c.rot === 0 ? c.x + hx : c.x - hx;
+      return !state.items.some((o) => getDef(o.kind).place === def.place && overlaps(o, cx, c.z + hz, hx, hz));
+    });
+    if (free) { it.rot = free.rot; const { hx, hz } = halfExtents(it); it.x = free.rot === 0 ? free.x + hx : free.x - hx; it.z = free.z + hz; }
+    else { const { hx, hz } = halfExtents(it); ({ x: it.x, z: it.z } = pushOutOfCuts(hx, hz, hx, hz)); }
+    return done();
   }
-  const sameRow = state.items.filter((o) => o.rot === 0 && getDef(o.kind).place === def.place && o.z - halfExtents(o).hz < 50);
-  const right = sameRow.reduce((m, o) => Math.max(m, o.x + halfExtents(o).hx), 0);
-  if (right + 2 * hx <= state.room.W) {
-    it.x = right + hx;
-    it.z = hz;
-  } else {
-    // Қабырғада орын жоқ — бөлменің ортасына қоямыз, сосын сүйреп апаруға болады
-    it.x = state.room.W / 2;
-    it.z = Math.min(state.room.D - hz, state.room.D / 2);
+  const walls = roomWalls(state.room).sort((p, q) => (p.rot === 0 ? 0 : 1) - (q.rot === 0 ? 0 : 1) || q.len - p.len);
+  for (const w of walls) {
+    if (w.rot === 2) continue;
+    it.rot = w.rot;
+    const { hx, hz } = halfExtents(it);
+    const horiz = w.rot === 0;
+    const lo = horiz ? Math.min(w.x1, w.x2) : Math.min(w.z1, w.z2);
+    const hi = horiz ? Math.max(w.x1, w.x2) : Math.max(w.z1, w.z2);
+    const half = horiz ? hx : hz;
+    // Осы қабырғадағы шкафтардың ең шеткі нүктесінен кейін
+    let end = lo;
+    for (const o of state.items) {
+      if (o.rot !== w.rot || getDef(o.kind).place !== def.place) continue;
+      const e = halfExtents(o);
+      const gap = horiz ? o.z - e.hz - w.z1 : w.rot === 1 ? o.x - e.hx - w.x1 : w.x1 - (o.x + e.hx);
+      const along = horiz ? [o.x - e.hx, o.x + e.hx] : [o.z - e.hz, o.z + e.hz];
+      if (Math.abs(gap) < 50 && along[1] > lo && along[0] < hi) end = Math.max(end, along[1]);
+    }
+    if (end + 2 * half > hi) continue;
+    if (horiz) { it.x = end + hx; it.z = w.z1 + hz; }
+    else { it.z = end + hz; it.x = w.rot === 1 ? w.x1 + hx : w.x1 - hx; }
+    return done();
   }
-  state.items.push(it);
-  syncItem(it);
-  select(it.id);
-  commit();
+  // Қабырғада орын жоқ — бөлменің ортасына қоямыз, сосын сүйреп апаруға болады
+  it.rot = 0;
+  const { hz } = halfExtents(it);
+  it.x = state.room.W / 2;
+  it.z = Math.min(state.room.D - hz, state.room.D / 2);
+  return done();
+}
+
+function overlaps(o, x, z, hx, hz) {
+  const e = halfExtents(o);
+  return Math.abs(o.x - x) < e.hx + hx - 1 && Math.abs(o.z - z) < e.hz + hz - 1;
 }
 
 function select(id) {
@@ -299,27 +320,101 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 const SNAP = 60;
-function moveWithSnap(it, x, z) {
+// Шкафты ойықтан (бөлмеге кірмейтін аймақтан) ең қысқа жолмен шығару
+function pushOutOfCuts(x, z, hx, hz) {
   const { W, D } = state.room;
-  const walls = state.room.walls;
-  // Ең жақын қабырғаға қарай автоматты бұру (артын қабырғаға қаратып)
-  const cand = [];
-  if (walls.back) cand.push({ d: z, rot: 0 });
-  if (walls.left) cand.push({ d: x, rot: 1 });
-  if (walls.right) cand.push({ d: W - x, rot: 3 });
-  cand.sort((a, b) => a.d - b.d);
-  if (getDef(it.kind).corner) {
-    // Бұрыштық шкаф тек бұрышқа: сол-артқы (0) немесе оң-артқы (3)
-    if (z < 700) it.rot = x < W / 2 ? 0 : 3;
-  } else if (cand[0] && cand[0].d < 450) it.rot = cand[0].rot;
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const c of roomCuts(state.room)) {
+      if (!(x + hx > c.x1 && x - hx < c.x2 && z + hz > c.z1 && z - hz < c.z2)) continue;
+      const opts = [
+        { x: c.x2 + hx, z }, { x, z: c.z2 + hz },
+        { x: c.x1 - hx, z }, { x, z: c.z1 - hz },
+      ].filter((p) => p.x - hx >= -0.5 && p.x + hx <= W + 0.5 && p.z - hz >= -0.5 && p.z + hz <= D + 0.5);
+      if (!opts.length) continue;
+      opts.sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
+      ({ x, z } = opts[0]);
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  return { x, z };
+}
+
+// Нүктеден қабырға кесіндісіне дейінгі қашықтық (кесіндіден тыс болса — шексіз)
+function wallDist(w, x, z, margin) {
+  if (w.rot === 0 || w.rot === 2) {
+    if (x < Math.min(w.x1, w.x2) - margin || x > Math.max(w.x1, w.x2) + margin) return Infinity;
+    return (z - w.z1) * w.nz;
+  }
+  if (z < Math.min(w.z1, w.z2) - margin || z > Math.max(w.z1, w.z2) + margin) return Infinity;
+  return (x - w.x1) * w.nx;
+}
+
+// Ойыққа түсіп қалған шкафтарды шығару (пішін немесе өлшем өзгергенде)
+function fitItems() {
+  const done = [];
+  const order = [...state.items].sort((a, b) => (a.rot % 2 ? a.z : a.x) - (b.rot % 2 ? b.z : b.x));
+  for (const it of order) {
+    const { hx, hz } = halfExtents(it);
+    ({ x: it.x, z: it.z } = pushOutOfCuts(it.x, it.z, hx, hz));
+    // Жылжыған шкаф көршісіне мінсе — көршісін қабырға бойымен әрі қарай сырғыту
+    for (let k = 0; k < 30; k++) {
+      const o = done.find((d) => getDef(d.kind).place === getDef(it.kind).place && overlaps(d, it.x, it.z, hx, hz));
+      if (!o) break;
+      const e = halfExtents(o);
+      if (it.rot % 2) it.z = o.z + e.hz + hz; else it.x = o.x + e.hx + hx;
+      ({ x: it.x, z: it.z } = pushOutOfCuts(it.x, it.z, hx, hz));
+    }
+    done.push(it);
+  }
+}
+
+function moveWithSnap(it, x, z, keepRot) {
+  const { W, D } = state.room;
+  const walls = roomWalls(state.room).filter((w) => w.rot !== 2);
+  const def = getDef(it.kind);
+  if (def.corner) {
+    // Бұрыштық шкаф тек бұрышқа: жақын бұрышты тауып, екі қабырғаға тығыз қою
+    let best = null, bd = 1100;
+    for (const c of roomCorners(state.room)) {
+      const d = Math.hypot(x - c.x, z - c.z);
+      if (d < bd) { bd = d; best = c; }
+    }
+    if (best) {
+      it.rot = best.rot;
+      const { hx, hz } = halfExtents(it);
+      if (bd < 700) { x = best.rot === 0 ? best.x + hx : best.x - hx; z = best.z + hz; }
+    }
+  } else if (!keepRot) {
+    // Ең жақын қабырғаға қарай автоматты бұру (артын қабырғаға қаратып)
+    let best = null, bd = 450;
+    for (const w of walls) {
+      const d = wallDist(w, x, z, 200);
+      if (d >= -200 && d < bd) { bd = d; best = w; }
+    }
+    if (best) it.rot = best.rot;
+  }
 
   const { hx, hz } = halfExtents(it);
   x = Math.min(Math.max(x, hx), Math.max(hx, W - hx));
   z = Math.min(Math.max(z, hz), Math.max(hz, D - hz));
-  if (it.rot === 0 && walls.back && z < hz + 300) z = hz;
-  if (it.rot === 1 && walls.left && x < hx + 300) x = hx;
-  if (it.rot === 3 && walls.right && x > W - hx - 300) x = W - hx;
-  if (getDef(it.kind).corner && z < hz + 300) z = hz;
+  ({ x, z } = pushOutOfCuts(x, z, hx, hz));
+  // Арты қараған қабырғаға тығыз жабыстыру
+  for (const w of walls) {
+    if (w.rot !== it.rot) continue;
+    const back = it.rot === 0 ? z - hz : it.rot === 1 ? x - hx : x + hx;
+    const along = it.rot === 0 ? x : z;
+    const half = it.rot === 0 ? hx : hz;
+    const lo = it.rot === 0 ? Math.min(w.x1, w.x2) : Math.min(w.z1, w.z2);
+    const hi = it.rot === 0 ? Math.max(w.x1, w.x2) : Math.max(w.z1, w.z2);
+    if (along + half <= lo || along - half >= hi) continue;
+    const wallPos = it.rot === 0 ? w.z1 : w.x1;
+    if (Math.abs(back - wallPos) < 300) {
+      if (it.rot === 0) z = w.z1 + hz; else if (it.rot === 1) x = w.x1 + hx; else x = w.x1 - hx;
+      break;
+    }
+  }
 
   // Көрші шкафтардың шетіне жабыстыру
   let bestX = SNAP, bestZ = SNAP, dx = 0, dz = 0;
@@ -338,8 +433,9 @@ function moveWithSnap(it, x, z) {
       if (dd < bestZ) { bestZ = dd; dz = b - a; }
     }
   }
-  it.x = Math.round(x + dx);
-  it.z = Math.round(z + dz);
+  ({ x, z } = pushOutOfCuts(x + dx, z + dz, hx, hz));
+  it.x = Math.round(x);
+  it.z = Math.round(z);
   placeItem(it);
 }
 
@@ -431,8 +527,24 @@ function renderSheet() {
   else renderPropsTab();
 }
 
+// Сатылы бөлменің шағын сызбасы (A, B, C, E өлшемдері қай жер екенін көрсету үшін)
+function stepPlanSvg(r) {
+  const c = stepCut(r);
+  const k = 220 / Math.max(r.W, r.D * 1.6);
+  const X = (v) => (14 + v * k).toFixed(1), Z = (v) => (12 + v * k).toFixed(1);
+  const pts = [[c.a1 + c.a2, 0], [r.W, 0], [r.W, r.D], [0, r.D], [0, c.b1], [c.a1, c.b1], [c.a1, c.b2], [c.a1 + c.a2, c.b2]];
+  const t = (x, z, s) => `<text x="${X(x)}" y="${Z(z)}" font-size="10" text-anchor="middle" fill="var(--accent)" font-weight="700">${s}</text>`;
+  return `<svg viewBox="0 0 ${(28 + r.W * k).toFixed(0)} ${(24 + r.D * k).toFixed(0)}" style="width:100%;max-height:150px;margin:8px 0" role="img" aria-label="Бөлме сызбасы">
+    <polygon points="${pts.map(([x, z]) => X(x) + ',' + Z(z)).join(' ')}" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+    ${t(c.a1 / 2, c.b1 + 12 / k, 'A')}${t(c.a1 / 2 + 8 / k, c.b1 / 2 + 4 / k, 'B')}
+    ${c.a2 ? t(c.a1 + c.a2 / 2, c.b2 + 12 / k, 'C') + t(c.a1 + c.a2 + 8 / k, c.b2 / 2 + 4 / k, 'E') : ''}
+  </svg>`;
+}
+
 function renderRoomTab() {
   const r = state.room;
+  const step = r.shape === 'step';
+  const cut = { ...DEFAULT_ROOM.cut, ...(r.cut || {}) };
   body.innerHTML = `
     <section class="group">
       <h3>Бөлменің өлшемі</h3>
@@ -441,15 +553,30 @@ function renderRoomTab() {
         ${numField('roomD', 'Тереңдігі', r.D)}
         ${numField('roomH', 'Биіктігі', r.H)}
       </div>
-      <p class="note">Клиенттің бөлмесін рулеткамен өлшеп, миллиметрмен енгізіңіз.</p>
+      <p class="note">Клиенттің бөлмесін рулеткамен өлшеп, миллиметрмен енгізіңіз.${step ? ' Ені мен тереңдігі — бөлменің ең үлкен өлшемі (ойықты қоса).' : ''}</p>
+    </section>
+    <section class="group">
+      <h3>Пішіні (төбеден қарағанда)</h3>
+      <div class="chips">
+        <button class="chip" data-shape="rect" aria-pressed="${!step}">Тік бұрышты</button>
+        <button class="chip" data-shape="step" aria-pressed="${step}">Сатылы (бұрышында ойық)</button>
+      </div>
+      ${step ? `${stepPlanSvg(r)}
+      <div class="row two">
+        ${numField('cutA1', 'A — үлкен ойық ені', cut.a1)}
+        ${numField('cutB1', 'B — үлкен ойық тереңдігі', cut.b1)}
+        ${numField('cutA2', 'C — кіші саты ені', cut.a2)}
+        ${numField('cutB2', 'E — кіші саты тереңдігі', cut.b2)}
+      </div>
+      <p class="note">C = 0 болса, бөлме Г-тәрізді болады.</p>` : ''}
     </section>
     <section class="group">
       <h3>Қабырғалар</h3>
-      <div class="chips">
+      ${step ? '<p class="note">Контурдың барлық қабырғалары салынады.</p>' : `<div class="chips">
         <button class="chip" data-wall="left" aria-pressed="${r.walls.left}">Сол жақ</button>
         <button class="chip" data-wall="back" aria-pressed="${r.walls.back}">Артқы</button>
         <button class="chip" data-wall="right" aria-pressed="${r.walls.right}">Оң жақ</button>
-      </div>
+      </div>`}
       <div class="swatches">
         ${WALL_COLORS.map((c) => `<button class="swatch" data-wallcolor="${c}" style="background:${c}" aria-pressed="${r.wallColor === c}" aria-label="Қабырға түсі ${c}"></button>`).join('')}
       </div>
@@ -479,6 +606,26 @@ function renderRoomTab() {
       commit();
     });
   }
+  for (const [id, key] of [['cutA1', 'a1'], ['cutB1', 'b1'], ['cutA2', 'a2'], ['cutB2', 'b2']]) {
+    $('#' + id)?.addEventListener('change', (e) => {
+      const v = Math.round(Number(e.target.value));
+      if (!(v >= 0 && v <= 20000)) { e.target.value = cut[key]; return; }
+      pushHistory(snapshot());
+      state.room.cut = { ...cut, [key]: v };
+      fitItems();
+      rebuildRoom(); rebuildAll(); renderSheet(); commit();
+    });
+  }
+  body.querySelectorAll('[data-shape]').forEach((b) => b.addEventListener('click', () => {
+    if (state.room.shape === b.dataset.shape) return;
+    pushHistory(snapshot());
+    state.room.shape = b.dataset.shape;
+    if (b.dataset.shape === 'step') {
+      state.room.cut = { ...cut };
+      fitItems();
+    }
+    rebuildRoom(); rebuildAll(); renderSheet(); view('3d'); commit();
+  }));
   body.querySelectorAll('[data-wall]').forEach((b) => b.addEventListener('click', () => {
     pushHistory(snapshot());
     state.room.walls[b.dataset.wall] = !state.room.walls[b.dataset.wall];
