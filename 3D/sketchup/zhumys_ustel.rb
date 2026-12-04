@@ -18,12 +18,12 @@ module ErxanDesk
   # Верхний шкаф (үстелдің үстінде, колоннаның баспалдағынан оң шетке дейін)
   UP_D  = 250   # тереңдігі (есікпен бірге)
   UP_Z  = 1250  # еденнен шкафтың астына дейін (үстелден 50 см жоғары)
-  UP_H  = 700   # шкафтың биіктігі
-  # Рифленый өрнек (есіктер мен апшивкада тік ойықтар)
-  FL_W = 8      # ойықтың ені
-  FL_P = 24     # ойықтардың қадамы (ойық + қыр)
-  FL_D = 3      # ойықтың тереңдігі
-  FL_M = 40     # жиегіндегі тегіс рамка
+  UP_H  = 900   # шкафтың биіктігі
+  OPEN_H = 250  # астындағы ашық сөренің биіктігі (есіксіз)
+  # Фрезамен выборка: фасадтың шетінен ішке қарай рамка тәрізді ойық
+  FR_M = 60     # шетінен ойыққа дейін
+  FR_W = 8      # ойықтың ені
+  FR_D = 3      # ойықтың тереңдігі
 
   def self.part(parent, name, xy, z0, h, mat)
     g = parent.entities.add_group
@@ -65,20 +65,18 @@ module ErxanDesk
     end
   end
 
-  # Рифленый: фасадтың алдыңғы бетіне тік ойықтар фрезерлеу
-  def self.flute(g, xa, xb, za, zb, yf)
-    w = (xb - xa) - 2 * FL_M
-    n = ((w + FL_P - FL_W) / FL_P).floor
-    return if n < 1
-    total = n * FL_P - (FL_P - FL_W)
-    x = xa + ((xb - xa) - total) / 2.0
-    n.times do
-      pts = [[x, za + FL_M], [x + FL_W, za + FL_M], [x + FL_W, zb - FL_M], [x, zb - FL_M]]
-      f = g.entities.add_face(pts.map { |px, pz| Geom::Point3d.new(px.mm, -yf.mm, pz.mm) })
-      f.reverse! if f.normal.y > 0
-      f.pushpull(-FL_D.mm)
-      x += FL_P
-    end
+  # Выборка: фасадтың алдыңғы бетіне рамка тәрізді ойық фрезерлеу
+  def self.frame_groove(g, xa, xb, za, zb, yf)
+    m = [FR_M, (xb - xa) / 4.0, (zb - za) / 4.0].min
+    pt = ->(x, z) { Geom::Point3d.new(x.mm, -yf.mm, z.mm) }
+    o = [[xa + m, za + m], [xb - m, za + m], [xb - m, zb - m], [xa + m, zb - m]]
+    i = [[xa + m + FR_W, za + m + FR_W], [xb - m - FR_W, za + m + FR_W], [xb - m - FR_W, zb - m - FR_W], [xa + m + FR_W, zb - m - FR_W]]
+    g.entities.add_face(o.map { |x, z| pt.(x, z) })
+    g.entities.add_face(i.map { |x, z| pt.(x, z) })
+    ring = g.entities.grep(Sketchup::Face).select { |f| f.normal.y.abs > 0.99 && f.loops.size == 2 }.min_by(&:area)
+    return unless ring
+    ring.reverse! if ring.normal.y > 0
+    ring.pushpull(-FR_D.mm)
   end
 
   # Верхний шкаф: 2 есік, 1 полка, артқы ДВП, колонна жағындағы апшивка
@@ -91,19 +89,22 @@ module ErxanDesk
     box(g, 'Шкаф: оң бүйір', xb - S, xb, 0, yb, za, zb, body)
     box(g, 'Шкаф: қақпағы', xa + S, xb - S, 4, yb, zb - S, zb, body)
     box(g, 'Шкаф: түбі', xa + S, xb - S, 4, yb, za, za + S, body)
-    box(g, 'Шкаф: полка', xa + S, xb - S, 4, yb - 20, (za + zb) / 2.0 - S / 2.0, (za + zb) / 2.0 + S / 2.0, body)
+    zo = za + OPEN_H                  # ашық сөренің үсті / есіктердің асты
+    box(g, 'Шкаф: ашық сөренің үсті (полка)', xa + S, xb - S, 4, yb, zo, zo + S, body)
+    zm = (zo + S + zb) / 2.0
+    box(g, 'Шкаф: ішкі полка', xa + S, xb - S, 4, yb - 20, zm - S / 2.0, zm + S / 2.0, body)
     box(g, 'Шкаф: артқы ДВП', xa + S, xb - S, 0, 4, za + S, zb - S, body)
     xm = (xa + xb) / 2.0
     [[xa + 2, xm - 1.5], [xm + 1.5, xb - 2]].each_with_index do |(a, b), i|
       n = i + 1
-      door = box(g, "Шкаф: есік #{n} (МДФ, рифленый)", a, b, yb, UP_D, za + 2, zb - 2, front)
-      flute(door, a, b, za + 2, zb - 2, UP_D)
+      door = box(g, "Шкаф: есік #{n} (МДФ, выборка)", a, b, yb, UP_D, zo + 2, zb - 2, front)
+      frame_groove(door, a, b, zo + 2, zb - 2, UP_D)
       hx = n == 1 ? b - 30 : a + 30       # тұтқа есіктің ішкі шетінде, төменгі жағында
-      box(g, "Шкаф: тұтқа #{n}", hx - 5, hx + 5, UP_D, UP_D + 12, za + 40, za + 168, metal)
+      box(g, "Шкаф: тұтқа #{n}", hx - 5, hx + 5, UP_D, UP_D + 12, zo + 40, zo + 168, metal)
     end
-    # колоннаның алдындағы бос жерді жабатын апшивка (есіктің түсімен, рифленый)
-    clad = box(g, 'Апшивка (колонна жағы, МДФ, рифленый)', 0, xa, yb, UP_D, za, zb, front)
-    flute(clad, 0, xa, za, zb, UP_D)
+    # колоннаның алдындағы бос жерді жабатын апшивка (есіктің түсімен, выборка)
+    clad = box(g, 'Апшивка (колонна жағы, МДФ, выборка)', 0, xa, yb, UP_D, za, zb, front)
+    frame_groove(clad, 0, xa, za, zb, UP_D)
     # апшивканың асты мен үсті: колоннаға дейін жабатын планкалар
     box(g, 'Планка: апшивканың асты', 0, xa, ND, yb, za, za + S, front)
     box(g, 'Планка: апшивканың үсті', 0, xa, ND, yb, zb - S, zb, front)

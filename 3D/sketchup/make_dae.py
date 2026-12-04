@@ -16,8 +16,8 @@ MATERIALS = {
     "tutqa": ("Тұтқа", (90, 90, 95), 1.0),
 }
 DR_H, DR_LEN, RUN = 100, 400, 13  # суырма қуысының биіктігі, бағыттауыш, саңылау
-UP_D, UP_Z, UP_H = 250, 1250, 700  # верхний шкаф: тереңдігі, еденнен биіктігі, өз биіктігі
-FL_W, FL_P, FL_D, FL_M = 8, 24, 3, 40  # рифленый: ойық ені, қадамы, тереңдігі, жиегі
+UP_D, UP_Z, UP_H, OPEN_H = 250, 1250, 900, 250  # верхний шкаф: тереңдігі, еденнен, биіктігі, астындағы ашық сөре
+FR_M, FR_W, FR_D = 60, 8, 3  # выборка: шетінен ойыққа дейін, ойық ені, тереңдігі
 
 zt = H - T
 PARTS = [  # (атауы, материал, табан нүктелері (x, y), z0, биіктік)
@@ -60,47 +60,43 @@ def drawer_parts():
     return out
 
 
-def fluted(name, mat, xa, xb, ya, yb, za, zb):
-    """Рифленый фасад: артқы тақта + алдыңғы қабат (рамка мен қырлар), ойықтар арасында бос."""
-    yc = yb - FL_D
-    out = [rect(name, mat, xa, xb, ya, yc, za, zb)]
-    w = (xb - xa) - 2 * FL_M
-    n = int((w + FL_P - FL_W) // FL_P)
-    if n < 1:
-        return out + [rect(name + " (беті)", mat, xa, xb, yc, yb, za, zb)]
-    total = n * FL_P - (FL_P - FL_W)
-    g0 = xa + ((xb - xa) - total) / 2
-    out += [
-        rect(name + " (рамка асты)", mat, xa, xb, yc, yb, za, za + FL_M),
-        rect(name + " (рамка үсті)", mat, xa, xb, yc, yb, zb - FL_M, zb),
-        rect(name + " (рамка сол)", mat, xa, g0, yc, yb, za + FL_M, zb - FL_M),
-        rect(name + " (рамка оң)", mat, g0 + total, xb, yc, yb, za + FL_M, zb - FL_M),
+def framed(name, mat, xa, xb, ya, yb, za, zb):
+    """Выборка: артқы тақта + алдыңғы қабат (сыртқы рамка мен ортаңғы панель), арасы — рамка тәрізді ойық."""
+    m = min(FR_M, (xb - xa) / 4, (zb - za) / 4)
+    yc = yb - FR_D
+    return [
+        rect(name, mat, xa, xb, ya, yc, za, zb),
+        rect(name + " (жиек асты)", mat, xa, xb, yc, yb, za, za + m),
+        rect(name + " (жиек үсті)", mat, xa, xb, yc, yb, zb - m, zb),
+        rect(name + " (жиек сол)", mat, xa, xa + m, yc, yb, za + m, zb - m),
+        rect(name + " (жиек оң)", mat, xb - m, xb, yc, yb, za + m, zb - m),
+        rect(name + " (ортасы)", mat, xa + m + FR_W, xb - m - FR_W, yc, yb, za + m + FR_W, zb - m - FR_W),
     ]
-    for i in range(n - 1):
-        x = g0 + i * FL_P + FL_W
-        out.append(rect(f"{name} (қыр {i + 1})", mat, x, x + FL_P - FL_W, yc, yb, za + FL_M, zb - FL_M))
-    return out
 
 
 def upper_parts():
     xa, xb, za, zb, yb = NW, X1, UP_Z, UP_Z + UP_H, UP_D - S
-    zm = (za + zb) / 2
     xm = (xa + xb) / 2
     out = [
         rect("Шкаф: сол бүйір", "ldsp_ak", xa, xa + S, 0, yb, za, zb),
         rect("Шкаф: оң бүйір", "ldsp_ak", xb - S, xb, 0, yb, za, zb),
         rect("Шкаф: қақпағы", "ldsp_ak", xa + S, xb - S, 4, yb, zb - S, zb),
         rect("Шкаф: түбі", "ldsp_ak", xa + S, xb - S, 4, yb, za, za + S),
-        rect("Шкаф: полка", "ldsp_ak", xa + S, xb - S, 4, yb - 20, zm - S / 2, zm + S / 2),
+    ]
+    zo = za + OPEN_H
+    zm2 = (zo + S + zb) / 2
+    out += [
+        rect("Шкаф: ашық сөренің үсті (полка)", "ldsp_ak", xa + S, xb - S, 4, yb, zo, zo + S),
+        rect("Шкаф: ішкі полка", "ldsp_ak", xa + S, xb - S, 4, yb - 20, zm2 - S / 2, zm2 + S / 2),
         rect("Шкаф: артқы ДВП", "ldsp_ak", xa + S, xb - S, 0, 4, za + S, zb - S),
     ]
     for n, (a, b) in enumerate([(xa + 2, xm - 1.5), (xm + 1.5, xb - 2)], 1):
         hx = b - 30 if n == 1 else a + 30
         out += [
-            *fluted(f"Шкаф: есік {n} (МДФ, рифленый)", "ldsp_dub", a, b, yb, UP_D, za + 2, zb - 2),
-            rect(f"Шкаф: тұтқа {n}", "tutqa", hx - 5, hx + 5, UP_D, UP_D + 12, za + 40, za + 168),
+            *framed(f"Шкаф: есік {n} (МДФ, выборка)", "ldsp_dub", a, b, yb, UP_D, zo + 2, zb - 2),
+            rect(f"Шкаф: тұтқа {n}", "tutqa", hx - 5, hx + 5, UP_D, UP_D + 12, zo + 40, zo + 168),
         ]
-    out += fluted("Апшивка (колонна жағы, МДФ, рифленый)", "ldsp_dub", 0, xa, yb, UP_D, za, zb)
+    out += framed("Апшивка (колонна жағы, МДФ, выборка)", "ldsp_dub", 0, xa, yb, UP_D, za, zb)
     out += [
         rect("Планка: апшивканың асты", "ldsp_dub", 0, xa, ND, yb, za, za + S),
         rect("Планка: апшивканың үсті", "ldsp_dub", 0, xa, ND, yb, zb - S, zb),
