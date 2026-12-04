@@ -4,9 +4,10 @@
 """
 from pathlib import Path
 
-L, D, H, T, S, CH = 900, 350, 750, 25, 16, 300
-NW, ND, STEP2, COL_W = 150, 150, 350, 600
+L, D, H, T, S, CH = 1600, 600, 750, 25, 16, 300
+NW, ND, STEP2, COL_W = 150, 150, 350, 440
 LEFT_WALL, BACK_WALL, WALL_H = 2000, 3000, 2700
+X0, X1 = -COL_W, -COL_W + L
 
 MATERIALS = {
     "ldsp_dub": ("ЛДСП дуб", (205, 170, 120), 1.0),
@@ -16,15 +17,16 @@ MATERIALS = {
 
 zt = H - T
 PARTS = [  # (атауы, материал, табан нүктелері (x, y), z0, биіктік)
-    ("Үстел беті", "ldsp_dub", [(NW, 0), (L, 0), (L, D), (0, D), (0, ND), (NW, ND)], zt, T),
-    ("Сол бүйір", "ldsp_ak", [(0, ND), (S, ND), (S, D), (0, D)], 0, zt),
-    ("Оң бүйір", "ldsp_ak", [(L - S, 0), (L, 0), (L, D), (L - S, D)], 0, zt),
-    ("Артқы царга", "ldsp_ak", [(NW, 0), (L - S, 0), (L - S, S), (NW, S)], zt - CH, CH),
+    ("Үстел беті", "ldsp_dub", [(X0, STEP2), (0, STEP2), (0, ND), (NW, ND), (NW, 0), (X1, 0), (X1, D), (X0, D)], zt, T),
+    ("Сол бүйір", "ldsp_ak", [(X0, STEP2), (X0 + S, STEP2), (X0 + S, D), (X0, D)], 0, zt),
+    ("Оң бүйір", "ldsp_ak", [(X1 - S, 0), (X1, 0), (X1, D), (X1 - S, D)], 0, zt),
+    ("Артқы царга", "ldsp_ak", [(NW, 0), (X1 - S, 0), (X1 - S, S), (NW, S)], zt - CH, CH),
+    ("Колонна алдындағы царга", "ldsp_ak", [(X0 + S, STEP2), (0, STEP2), (0, STEP2 + S), (X0 + S, STEP2 + S)], zt - CH, CH),
     ("Ұзын қабырға 3 м", "kabyrga", [(NW, -100), (NW + BACK_WALL, -100), (NW + BACK_WALL, 0), (NW, 0)], 0, WALL_H),
     ("Колонна 15x15", "kabyrga", [(0, -100), (NW, -100), (NW, ND), (0, ND)], 0, WALL_H),
-    ("Колонна беті 60", "kabyrga", [(-COL_W, -100), (0, -100), (0, STEP2), (-COL_W, STEP2)], 0, WALL_H),
+    ("Колонна беті 44", "kabyrga", [(X0, -100), (0, -100), (0, STEP2), (X0, STEP2)], 0, WALL_H),
     ("Сол жақ қабырға", "kabyrga",
-     [(-COL_W - 100, -100), (-COL_W, -100), (-COL_W, STEP2 + LEFT_WALL), (-COL_W - 100, STEP2 + LEFT_WALL)], 0, WALL_H),
+     [(X0 - 100, -100), (X0, -100), (X0, STEP2 + LEFT_WALL), (X0 - 100, STEP2 + LEFT_WALL)], 0, WALL_H),
 ]
 
 
@@ -105,8 +107,8 @@ def build():
             f'<node id="n{k}" name="{name}"><instance_geometry url="#{gid}"><bind_material><technique_common>'
             f'<instance_material symbol="m" target="#{mid}"/></technique_common></bind_material>'
             f'</instance_geometry></node>')
-    desk = "".join(nodes[:4])
-    walls = "".join(nodes[4:])
+    desk = "".join(nodes[:5])
+    walls = "".join(nodes[5:])
     return (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">'
