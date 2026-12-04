@@ -13,7 +13,9 @@ MATERIALS = {
     "ldsp_dub": ("ЛДСП дуб", (205, 170, 120), 1.0),
     "ldsp_ak": ("ЛДСП ақ", (240, 240, 236), 1.0),
     "kabyrga": ("Қабырға", (200, 198, 192), 1.0),
+    "tutqa": ("Тұтқа", (90, 90, 95), 1.0),
 }
+DR_H, DR_LEN, RUN = 100, 450, 13  # суырма қуысының биіктігі, бағыттауыш, саңылау
 
 zt = H - T
 PARTS = [  # (атауы, материал, табан нүктелері (x, y), z0, биіктік)
@@ -28,6 +30,39 @@ PARTS = [  # (атауы, материал, табан нүктелері (x, y)
     ("Сол жақ қабырға", "kabyrga",
      [(X0 - 100, -100), (X0, -100), (X0, STEP2 + LEFT_WALL), (X0 - 100, STEP2 + LEFT_WALL)], 0, WALL_H),
 ]
+
+
+def rect(name, mat, xa, xb, ya, yb, za, zb):
+    return (name, mat, [(xa, ya), (xb, ya), (xb, yb), (xa, yb)], za, zb - za)
+
+
+def drawer_parts():
+    xl, xr, zb = NW, X1 - S, zt - DR_H
+    xm = (xl + S + xr) / 2
+    out = [
+        rect("Суырма: сол қабырғаша", "ldsp_ak", xl, xl + S, S, D, zb, zt),
+        rect("Суырма: ортаңғы қабырғаша", "ldsp_ak", xm - S / 2, xm + S / 2, S, D, zb, zt),
+        rect("Суырма: түбі (полка)", "ldsp_ak", xl, xr, S, D, zb - S, zb),
+    ]
+    for n, (a, b) in enumerate([(xl + S, xm - S / 2), (xm + S / 2, xr)], 1):
+        hx = (a + b) / 2
+        ca, cb, y1 = a + RUN, b - RUN, D - S
+        y0, cz0, cz1 = y1 - DR_LEN, zb + 8, zt - 20
+        out += [
+            rect(f"Фасад {n}", "ldsp_dub", a + 2, b - 2, D - S, D, zb + 2, zt - 2),
+            rect(f"Тұтқа {n}", "tutqa", hx - 64, hx + 64, D, D + 12, zt - DR_H / 2 - 5, zt - DR_H / 2 + 5),
+            rect(f"Қорап {n}: сол", "ldsp_ak", ca, ca + S, y0, y1, cz0, cz1),
+            rect(f"Қорап {n}: оң", "ldsp_ak", cb - S, cb, y0, y1, cz0, cz1),
+            rect(f"Қорап {n}: арты", "ldsp_ak", ca + S, cb - S, y0, y0 + S, cz0, cz1),
+            rect(f"Қорап {n}: алды", "ldsp_ak", ca + S, cb - S, y1 - S, y1, cz0, cz1),
+            rect(f"Қорап {n}: түбі ДВП", "ldsp_ak", ca, cb, y0, y1, cz0 - 4, cz0),
+        ]
+    return out
+
+
+N_DESK = 5
+PARTS[N_DESK:N_DESK] = drawer_parts()
+N_DESK += len(drawer_parts())
 
 
 def area(poly):
@@ -107,8 +142,8 @@ def build():
             f'<node id="n{k}" name="{name}"><instance_geometry url="#{gid}"><bind_material><technique_common>'
             f'<instance_material symbol="m" target="#{mid}"/></technique_common></bind_material>'
             f'</instance_geometry></node>')
-    desk = "".join(nodes[:5])
-    walls = "".join(nodes[5:])
+    desk = "".join(nodes[:N_DESK])
+    walls = "".join(nodes[N_DESK:])
     return (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">'
@@ -126,4 +161,8 @@ def build():
 if __name__ == "__main__":
     out = Path(__file__).with_name("zhumys_ustel.dae")
     out.write_text(build(), encoding="utf-8")
+    import json, sys
+    if len(sys.argv) > 1:  # алдын ала көрініс үшін бөлшектер тізімі
+        Path(sys.argv[1]).write_text(json.dumps(
+            [{"name": n, "color": MATERIALS[m][1], "poly": p, "z0": z, "h": h} for n, m, p, z, h in PARTS]))
     print(out)
