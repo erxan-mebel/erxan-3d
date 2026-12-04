@@ -17,6 +17,7 @@ MATERIALS = {
 }
 DR_H, DR_LEN, RUN = 100, 400, 13  # суырма қуысының биіктігі, бағыттауыш, саңылау
 UP_D, UP_Z, UP_H = 250, 1250, 700  # верхний шкаф: тереңдігі, еденнен биіктігі, өз биіктігі
+FL_W, FL_P, FL_D, FL_M = 8, 24, 3, 40  # рифленый: ойық ені, қадамы, тереңдігі, жиегі
 
 zt = H - T
 PARTS = [  # (атауы, материал, табан нүктелері (x, y), z0, биіктік)
@@ -59,6 +60,28 @@ def drawer_parts():
     return out
 
 
+def fluted(name, mat, xa, xb, ya, yb, za, zb):
+    """Рифленый фасад: артқы тақта + алдыңғы қабат (рамка мен қырлар), ойықтар арасында бос."""
+    yc = yb - FL_D
+    out = [rect(name, mat, xa, xb, ya, yc, za, zb)]
+    w = (xb - xa) - 2 * FL_M
+    n = int((w + FL_P - FL_W) // FL_P)
+    if n < 1:
+        return out + [rect(name + " (беті)", mat, xa, xb, yc, yb, za, zb)]
+    total = n * FL_P - (FL_P - FL_W)
+    g0 = xa + ((xb - xa) - total) / 2
+    out += [
+        rect(name + " (рамка асты)", mat, xa, xb, yc, yb, za, za + FL_M),
+        rect(name + " (рамка үсті)", mat, xa, xb, yc, yb, zb - FL_M, zb),
+        rect(name + " (рамка сол)", mat, xa, g0, yc, yb, za + FL_M, zb - FL_M),
+        rect(name + " (рамка оң)", mat, g0 + total, xb, yc, yb, za + FL_M, zb - FL_M),
+    ]
+    for i in range(n - 1):
+        x = g0 + i * FL_P + FL_W
+        out.append(rect(f"{name} (қыр {i + 1})", mat, x, x + FL_P - FL_W, yc, yb, za + FL_M, zb - FL_M))
+    return out
+
+
 def upper_parts():
     xa, xb, za, zb, yb = NW, X1, UP_Z, UP_Z + UP_H, UP_D - S
     zm = (za + zb) / 2
@@ -74,10 +97,14 @@ def upper_parts():
     for n, (a, b) in enumerate([(xa + 2, xm - 1.5), (xm + 1.5, xb - 2)], 1):
         hx = b - 30 if n == 1 else a + 30
         out += [
-            rect(f"Шкаф: есік {n}", "ldsp_dub", a, b, yb, UP_D, za + 2, zb - 2),
+            *fluted(f"Шкаф: есік {n} (МДФ, рифленый)", "ldsp_dub", a, b, yb, UP_D, za + 2, zb - 2),
             rect(f"Шкаф: тұтқа {n}", "tutqa", hx - 5, hx + 5, UP_D, UP_D + 12, za + 40, za + 168),
         ]
-    out.append(rect("Апшивка (колонна жағы)", "ldsp_ak", 0, xa, yb, UP_D, za, zb))
+    out += fluted("Апшивка (колонна жағы, МДФ, рифленый)", "ldsp_dub", 0, xa, yb, UP_D, za, zb)
+    out += [
+        rect("Планка: апшивканың асты", "ldsp_dub", 0, xa, ND, yb, za, za + S),
+        rect("Планка: апшивканың үсті", "ldsp_dub", 0, xa, ND, yb, zb - S, zb),
+    ]
     return out
 
 

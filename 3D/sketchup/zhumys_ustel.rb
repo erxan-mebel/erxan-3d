@@ -19,6 +19,11 @@ module ErxanDesk
   UP_D  = 250   # тереңдігі (есікпен бірге)
   UP_Z  = 1250  # еденнен шкафтың астына дейін (үстелден 50 см жоғары)
   UP_H  = 700   # шкафтың биіктігі
+  # Рифленый өрнек (есіктер мен апшивкада тік ойықтар)
+  FL_W = 8      # ойықтың ені
+  FL_P = 24     # ойықтардың қадамы (ойық + қыр)
+  FL_D = 3      # ойықтың тереңдігі
+  FL_M = 40     # жиегіндегі тегіс рамка
 
   def self.part(parent, name, xy, z0, h, mat)
     g = parent.entities.add_group
@@ -28,6 +33,7 @@ module ErxanDesk
     f.reverse! if f.normal.z < 0
     f.pushpull(h.mm)
     g.material = mat
+    g
   end
 
   def self.box(parent, name, xa, xb, ya, yb, za, zb, mat)
@@ -59,6 +65,22 @@ module ErxanDesk
     end
   end
 
+  # Рифленый: фасадтың алдыңғы бетіне тік ойықтар фрезерлеу
+  def self.flute(g, xa, xb, za, zb, yf)
+    w = (xb - xa) - 2 * FL_M
+    n = ((w + FL_P - FL_W) / FL_P).floor
+    return if n < 1
+    total = n * FL_P - (FL_P - FL_W)
+    x = xa + ((xb - xa) - total) / 2.0
+    n.times do
+      pts = [[x, za + FL_M], [x + FL_W, za + FL_M], [x + FL_W, zb - FL_M], [x, zb - FL_M]]
+      f = g.entities.add_face(pts.map { |px, pz| Geom::Point3d.new(px.mm, -yf.mm, pz.mm) })
+      f.reverse! if f.normal.y > 0
+      f.pushpull(-FL_D.mm)
+      x += FL_P
+    end
+  end
+
   # Верхний шкаф: 2 есік, 1 полка, артқы ДВП, колонна жағындағы апшивка
   def self.upper(desk_parent, x1, body, front, metal)
     g = desk_parent.add_group
@@ -74,12 +96,17 @@ module ErxanDesk
     xm = (xa + xb) / 2.0
     [[xa + 2, xm - 1.5], [xm + 1.5, xb - 2]].each_with_index do |(a, b), i|
       n = i + 1
-      box(g, "Шкаф: есік #{n}", a, b, yb, UP_D, za + 2, zb - 2, front)
+      door = box(g, "Шкаф: есік #{n} (МДФ, рифленый)", a, b, yb, UP_D, za + 2, zb - 2, front)
+      flute(door, a, b, za + 2, zb - 2, UP_D)
       hx = n == 1 ? b - 30 : a + 30       # тұтқа есіктің ішкі шетінде, төменгі жағында
       box(g, "Шкаф: тұтқа #{n}", hx - 5, hx + 5, UP_D, UP_D + 12, za + 40, za + 168, metal)
     end
-    # колоннаның алдындағы бос жерді жабатын апшивка (шкафтың алдыңғы бетімен бір сызықта)
-    box(g, 'Апшивка (колонна жағы)', 0, xa, yb, UP_D, za, zb, body)
+    # колоннаның алдындағы бос жерді жабатын апшивка (есіктің түсімен, рифленый)
+    clad = box(g, 'Апшивка (колонна жағы, МДФ, рифленый)', 0, xa, yb, UP_D, za, zb, front)
+    flute(clad, 0, xa, za, zb, UP_D)
+    # апшивканың асты мен үсті: колоннаға дейін жабатын планкалар
+    box(g, 'Планка: апшивканың асты', 0, xa, ND, yb, za, za + S, front)
+    box(g, 'Планка: апшивканың үсті', 0, xa, ND, yb, zb - S, zb, front)
   end
 
   def self.mat(model, name, rgb)
