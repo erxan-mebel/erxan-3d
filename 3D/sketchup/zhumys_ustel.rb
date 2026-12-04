@@ -1,23 +1,24 @@
 # encoding: UTF-8
-# Erxan Mebel — бұрыштағы жұмыс үстелі (трапеция пішінді).
-# SketchUp: Window → Ruby Console, сосын:  load 'C:/жол/zhumys_ustel.rb'
-# (немесе файлдың мәтінін түгел Ruby Console-ға көшіріп, Enter басыңыз)
+# Erxan Mebel — колонна тұрған бұрыштағы жұмыс үстелі.
+# SketchUp: Window → Ruby Console → осы файлдың мәтінін түгел қойып, Enter.
 #
-# Өлшемдер миллиметрмен. Өзгерту керек болса — тек осы жерді түзетіңіз.
+# Өлшемдер миллиметрмен. Фото мен жоспардан шамамен алынды — нақты өлшегеннен кейін осы жерді түзетіңіз.
 L   = 900   # үстелдің ұзындығы (қабырға бойымен)
-D1  = 440   # сол жақтағы тереңдік (сөре / қабырға жағы)
+D1  = 440   # сол жақтағы тереңдік (колонна жағы)
 D2  = 600   # оң жақтағы тереңдік (кереует жағы)
-H   = 750   # жалпы биіктігі (еденнен үстелдің бетіне дейін)
+H   = 750   # биіктігі (еденнен үстел бетіне дейін)
 T   = 25    # үстел бетінің қалыңдығы (ЛДСП 25)
 S   = 16    # бүйірлер мен царганың қалыңдығы (ЛДСП 16)
 CH  = 300   # артқы царганың биіктігі
+NW  = 190   # колоннаның кіші баспалдағының ені  (үстелдің бетінен кесіледі)
+ND  = 290   # кіші баспалдақтың қабырғадан шығып тұрғаны
+STEP2 = 660 # үлкен баспалдақтың негізгі қабырғадан шығып тұрғаны (жалпы)
+WALLS = true # колонна мен қабырғаны шамамен сызу (керек болмаса — false)
 
 module ErxanDesk
   def self.mm(v) = v.mm
-
   def self.depth_at(x) = D1 + (D2 - D1) * x.to_f / L
 
-  # Табаны (xy нүктелері) z0 биіктікте, h-қа көтерілген бөлшек
   def self.part(parent, name, xy, z0, h, mat)
     g = parent.entities.add_group
     g.name = name
@@ -29,24 +30,42 @@ module ErxanDesk
     g
   end
 
+  def self.mat(model, name, rgb, alpha = 1.0)
+    m = model.materials[name] || model.materials.add(name)
+    m.color = Sketchup::Color.new(*rgb)
+    m.alpha = alpha
+    m
+  end
+
   def self.build
     model = Sketchup.active_model
     model.start_operation('Жұмыс үстелі', true)
-    mats = model.materials
-    oak   = mats['ЛДСП дуб'] || mats.add('ЛДСП дуб').tap { |m| m.color = Sketchup::Color.new(205, 170, 120) }
-    white = mats['ЛДСП ақ']  || mats.add('ЛДСП ақ').tap  { |m| m.color = Sketchup::Color.new(240, 240, 236) }
+    oak   = mat(model, 'ЛДСП дуб', [205, 170, 120])
+    white = mat(model, 'ЛДСП ақ',  [240, 240, 236])
+    wallm = mat(model, 'Қабырға',  [200, 198, 192], 0.55)
 
     desk = model.active_entities.add_group
     desk.name = "Жұмыс үстелі #{L}x#{D1}/#{D2}x#{H}"
     zt = H - T
 
-    part(desk, 'Үстел беті', [[0, 0], [L, 0], [L, D2], [0, D1]], zt, T, oak)
-    part(desk, 'Сол бүйір',  [[0, 0], [S, 0], [S, depth_at(S)], [0, D1]], 0, zt, white)
+    # Үстел беті: трапеция, артқы сол бұрышы колоннаның баспалдағына кесілген
+    part(desk, 'Үстел беті', [[NW, 0], [L, 0], [L, D2], [0, D1], [0, ND], [NW, ND]], zt, T, oak)
+    part(desk, 'Сол бүйір',  [[0, ND], [S, ND], [S, depth_at(S)], [0, D1]], 0, zt, white)
     part(desk, 'Оң бүйір',   [[L - S, 0], [L, 0], [L, D2], [L - S, depth_at(L - S)]], 0, zt, white)
-    part(desk, 'Артқы царга', [[S, 0], [L - S, 0], [L - S, S], [S, S]], zt - CH, CH, white)
+    part(desk, 'Артқы царга', [[NW, 0], [L - S, 0], [L - S, S], [NW, S]], zt - CH, CH, white)
+
+    if WALLS
+      w = model.active_entities.add_group
+      w.name = 'Қабырға мен колонна (шамамен)'
+      hh = 2700
+      part(w, 'Негізгі қабырға',    [[NW, -100], [L + 600, -100], [L + 600, 0], [NW, 0]], 0, hh, wallm)
+      part(w, 'Колонна, кіші баспалдақ', [[-100, -100], [NW, -100], [NW, ND], [-100, ND]], 0, hh, wallm)
+      part(w, 'Колонна, үлкен баспалдақ', [[-100, ND], [0, ND], [0, STEP2], [-100, STEP2]], 0, hh, wallm)
+      part(w, 'Сол жақ қабырға',    [[-1100, STEP2 - 100], [-100, STEP2 - 100], [-100, STEP2], [-1100, STEP2]], 0, hh, wallm)
+    end
 
     model.commit_operation
-    Sketchup.active_model.active_view.zoom_extents
+    model.active_view.zoom_extents
     puts "Дайын: #{desk.name}"
   end
 end
