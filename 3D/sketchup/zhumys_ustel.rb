@@ -31,7 +31,8 @@ module ErxanDesk
   def self.part(parent, name, xy, z0, h, mat)
     g = parent.entities.add_group
     g.name = name
-    pts = xy.map { |x, y| Geom::Point3d.new(mm(x), mm(y), mm(z0)) }
+    # SketchUp-та жасыл ось (Y) көзден алысқа қарайды: бөлме −Y жақта, қабырға +Y жақта
+    pts = xy.map { |x, y| Geom::Point3d.new(mm(x), -mm(y), mm(z0)) }
     f = g.entities.add_face(pts)
     f.reverse! if f.normal.z < 0
     f.pushpull(mm(h))
@@ -51,7 +52,7 @@ module ErxanDesk
     model.start_operation('Жұмыс үстелі', true)
     oak   = mat(model, 'ЛДСП дуб', [205, 170, 120])
     white = mat(model, 'ЛДСП ақ',  [240, 240, 236])
-    wallm = mat(model, 'Қабырға',  [200, 198, 192], 0.55)
+    wallm = mat(model, 'Қабырға',  [200, 198, 192])
 
     desk = model.active_entities.add_group
     desk.name = "Жұмыс үстелі #{L}x#{D}x#{H}"

@@ -87,7 +87,8 @@ def build():
             f'<color>{r/255:.4f} {g/255:.4f} {b/255:.4f} 1</color></diffuse></lambert></technique></profile_COMMON></effect>')
         lib_mat.append(f'<material id="{mid}" name="{name}"><instance_effect url="#{mid}-fx"/></material>')
     for k, (name, mid, poly, z0, h) in enumerate(PARTS):
-        verts, tris = prism(poly, z0, h)
+        # SketchUp-та жасыл ось (Y) көзден алысқа қарайды: бөлме −Y жақта болуы үшін Y-ті аударамыз
+        verts, tris = prism([(x, -y) for x, y in poly], z0, h)
         gid = f"g{k}"
         pos = " ".join(f"{v:g}" for p in verts for v in p)
         ids = " ".join(str(i) for t in tris for i in t)
