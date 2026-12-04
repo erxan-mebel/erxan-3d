@@ -1,13 +1,13 @@
 # encoding: UTF-8
-# Erxan Mebel — колоннаны айнала өтетін түзу жұмыс үстелі.
+# Erxan Mebel — колоннаның баспалдағынан басталатын түзу жұмыс үстелі, 2 суырмамен.
 # SketchUp: Расширения → Разработчик → Консоль Ruby → осы мәтінді түгел қойып, Enter.
 # Өлшемдер миллиметрмен. x = 0 — колоннаның 20-лық қыры, y — 3 метрлік қабырғадан бөлмеге қарай.
 module ErxanDesk
   COL_W = 440   # колоннаның беті (сол жақ қабырғадан 20-лық қырға дейін)
   STEP2 = 350   # колоннаның 3 м қабырғадан шығып тұрғаны: 20 + 15
   NW = 150; ND = 150 # кіші баспалдақ 15x15
-  L  = 1600     # үстелдің жалпы ұзындығы (сол жақ қабырғадан)
-  D  = 600      # тереңдігі 3 м қабырғадан (колоннаның алдында D - STEP2 = 250 қалады)
+  L  = 900      # үстелдің ұзындығы: колоннаның 20-лық қырынан оң жақ шетіне дейін
+  D  = 600      # тереңдігі 3 м қабырғадан (колоннаның бетінен D - STEP2 = 250 алға шығады)
   H  = 750; T = 25; S = 16; CH = 300
   LEFT_WALL = 2000; BACK_WALL = 3000
   WALLS = true  # қабырғаны да салу
@@ -67,16 +67,15 @@ module ErxanDesk
     oak = mat(model, 'ЛДСП дуб', [205, 170, 120])
     white = mat(model, 'ЛДСП ақ', [240, 240, 236])
     wallm = mat(model, 'Қабырға', [200, 198, 192])
-    x0 = -COL_W; x1 = x0 + L; zt = H - T
+    x0 = -COL_W; x1 = L; zt = H - T
 
     desk = model.active_entities.add_group
     desk.name = "Жұмыс үстелі #{L}x#{D}x#{H}"
-    part(desk, 'Үстел беті', [[x0, STEP2], [0, STEP2], [0, ND], [NW, ND], [NW, 0], [x1, 0], [x1, D], [x0, D]], zt, T, oak)
-    part(desk, 'Сол бүйір', [[x0, STEP2], [x0 + S, STEP2], [x0 + S, D], [x0, D]], 0, zt, white)
+    part(desk, 'Үстел беті', [[NW, 0], [x1, 0], [x1, D], [0, D], [0, ND], [NW, ND]], zt, T, oak)
+    part(desk, 'Сол бүйір', [[0, ND], [S, ND], [S, D], [0, D]], 0, zt, white)
     part(desk, 'Оң бүйір', [[x1 - S, 0], [x1, 0], [x1, D], [x1 - S, D]], 0, zt, white)
     part(desk, 'Артқы царга', [[NW, 0], [x1 - S, 0], [x1 - S, S], [NW, S]], zt - CH, CH, white)
     drawers(desk, x1, zt, white, oak, mat(model, 'Тұтқа', [90, 90, 95]))
-    part(desk, 'Колонна алдындағы царга', [[x0 + S, STEP2], [0, STEP2], [0, STEP2 + S], [x0 + S, STEP2 + S]], zt - CH, CH, white)
 
     if WALLS
       w = model.active_entities.add_group
