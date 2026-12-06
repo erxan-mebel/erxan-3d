@@ -22,15 +22,40 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button.warn{background:#7a2a12;border-color:var(--acc)}
 #wrap{flex:1;position:relative;min-height:0;touch-action:none}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#rep{position:fixed;inset:0;background:rgba(20,12,8,.7);display:none;align-items:flex-start;justify-content:center;padding:16px;overflow:auto;z-index:5}
+#rep.on{display:flex}
+.pn{color-scheme:light;background:#fff8ef;color:#2a1a12;border-radius:18px;max-width:760px;width:100%;padding:20px clamp(14px,3vw,28px);font-weight:700}
+.pn h2{margin:0 0 4px;font-size:26px;font-weight:900}.pn h3{margin:20px 0 8px;font-size:18px;font-weight:900}
+.pn p{margin:4px 0;font-size:15px;opacity:.85;max-width:68ch}
+.pn table{border-collapse:collapse;width:100%;font-size:14px}.pn td,.pn th{padding:7px 8px;border-bottom:1px solid #ead9c4;text-align:right;white-space:nowrap}
+.pn td:first-child,.pn th:first-child{text-align:left}.pn th{font-weight:900;background:#f3e4d0}
+.pn tr.me td{background:#fff0c2;font-weight:900}.pn tr.tot td{font-weight:900}
+.pn input{font:800 16px Nunito,system-ui,sans-serif;width:110px;min-height:40px;padding:4px 8px;border:2px solid #d9bfa0;border-radius:10px;text-align:right;background:#fff;color:#2a1a12;color-scheme:light}
+.pn label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:0 28px}
+.pn button{background:#2a1a12;color:#fff;margin-top:14px}
+.scroll{overflow-x:auto}
+.neg{color:#c0392b}
+#rc{position:absolute;left:10px;bottom:66px;background:rgba(255,248,239,.96);color:#2a1a12;border-radius:14px;padding:10px 14px;font-size:13px;font-weight:800;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .3s;max-width:min(300px,calc(100% - 20px))}
+#rc.on{opacity:1}#rc b{font-size:15px;font-weight:900;display:block}
 @media(max-width:600px){h1{font-size:16px;white-space:normal}.hint{display:none}button{padding:0 10px;font-size:13px}header{flex-wrap:nowrap}}
 </style></head><body>
 <header>
 <h1>ERXAN MEBEL · жиһаз цехы</h1>
-<span class="hint">Лист сатып ал → кес → шебер жинайды → Reels жарнама клиент әкеледі → сат → цехты үлкейт. Басып сүйреп жүр (ПК: WASD).</span>
+<span class="hint">Reels жарнама → клиент заказ береді (70%) → лист сатып ал → сборщик жинайды → клиент алады (30%). Басып сүйреп жүр (ПК: WASD).</span>
+<button id="repb" type="button">Есеп</button>
 <button id="snd" type="button">Дыбыс: иә</button>
 <button id="rst" type="button">Басынан</button>
 </header>
-<div id="wrap"><canvas id="g" aria-label="Жиһаз цехы ойыны"></canvas></div>
+<div id="wrap"><canvas id="g" aria-label="Жиһаз цехы ойыны"></canvas><div id="rc"></div></div>
+<div id="rep" role="dialog" aria-label="Цех есебі"><div class="pn">
+<h2>Цех есебі</h2>
+<p>Клиент заказ бергенде алдын ала төлейді, жиһазды алғанда қалғанын төлейді. Сатылған сәтте сборщиктің, сіздің үлесіңіз және салық автомат бөлінеді. Қалғаны цехта қалады: аренда, жарнама, материал, жаңа жабдық.</p>
+<h3>Бір заказдан ақша қайда кетеді</h3><div class="scroll"><table id="tk"></table></div>
+<h3>Жалпы есеп</h3><div class="scroll"><table id="ts"></table></div>
+<h3>Баптаулар</h3><p>Сандарды өзгертсеңіз, ойын бірден соған көшеді.</p><div class="grid" id="cf"></div>
+<button id="repx" type="button">Ойынға қайту</button>
+</div></div>
 <script>
 {
 const cv=document.getElementById('g'),g=cv.getContext('2d'),wrap=document.getElementById('wrap');
@@ -39,12 +64,16 @@ let sc=1,ox=0,oy=0,dpr=1,vw=0,vh=0;
 function fit(){const r=wrap.getBoundingClientRect();vw=r.width;vh=r.height;dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(vw*dpr);cv.height=Math.round(vh*dpr);sc=Math.min(vw/WW,vh/WH);ox=(vw-WW*sc)/2;oy=(vh-WH*sc)/2}
 const ro=new ResizeObserver(fit);ro.observe(wrap);fit();
 
-const K=[{n:'Шкаф ДСП',need:4,t:3,p:150000,cap:8},{n:'Шкаф МДФ',need:5,t:4.5,p:250000,cap:10},{n:'Кухня',need:10,t:7,p:550000,cap:20}];
 const SHEET=15000,IH=[25,25,14];
+const CFG={p:[150000,250000,600000],pre:70,mat:50,asm:15,own:19,tax:3,rent:50000,cac:30000};
+try{const c=JSON.parse(localStorage.getItem('erxan-cfg')||'null');if(c)Object.assign(CFG,c)}catch(e){}
+const K=[{n:'Шкаф ДСП',t:4},{n:'Шкаф МДФ',t:6},{n:'Кухня',t:10}];
+function applyCfg(){K.forEach((k,i)=>{k.p=CFG.p[i];k.need=Math.max(2,Math.round(k.p*CFG.mat/100/SHEET));k.cap=k.need*2})}
+applyCfg();
 const COLS=['#3d7bd9','#d94f6b','#7a5cd6','#2fa38a','#e0a020','#5c6b7a','#c0567a'];
-const S={money:400000,bought:{},left:{},sq:0,ad:0};
-const P={x:330,y:320,st:[],cap:6,dir:1,w:0,mv:0,tk:0};
-const pile={x:300,y:225,n:0,max:24};
+const S={money:400000,bought:{},left:{},sq:0,ad:0,mine:0,rentT:0,st:{orders:0,sold:0,rev:0,mat:0,asm:0,mine:0,ads:0,rent:0,tax:0,upg:0}};
+const P={x:400,y:650,st:[],cap:10,dir:1,w:0,mv:0,tk:0};
+const pile={x:300,y:225,n:0,max:30};
 const saw={x:300,y:112,int:1.5,t:0,spin:0};
 const counter={x:360,y:770,items:[]};
 const cash={x:170,y:725,n:0};
@@ -52,25 +81,25 @@ const buy={x:100,y:198,t:0};
 const AD={x:110,y:870};
 const B=[{x:500,y:220,k:0,on:true},{x:500,y:390,k:1,on:false},{x:500,y:560,k:2,on:false}].map(b=>Object.assign(b,{parts:0,t:0,out:0}));
 let sheets=[],fly=[],pops=[],cust=[],helpers=[],toast=null,spawnT=1,saveT=0,time=0,moved=false,sound=true,fx=0,supT=0,stuckT=0;
-const addHelper=r=>helpers.push({x:360,y:1000,st:[],cap:r?6:10,role:r,s:'get',tk:0,dir:1,w:0,mv:0,b:null});
+const addHelper=r=>helpers.push({x:360,y:1000,st:[],cap:r?6:14,role:r,s:'get',tk:0,dir:1,w:0,mv:0,b:null});
 const U=[
 {id:'reels',n:'Reels бөлімі',cost:100000,x:AD.x,y:AD.y,do:()=>{}},
 {id:'saw',n:'Станокты жылдамдату',cost:200000,x:110,y:320,need:'reels',do:()=>{saw.int=.85}},
 {id:'b1',n:'МДФ пленка цехы',cost:500000,x:500,y:390,need:'saw',do:()=>{B[1].on=true}},
-{id:'bag',n:'Үлкен арба',cost:300000,x:110,y:450,need:'saw',do:()=>{P.cap=Math.max(P.cap,12)}},
+{id:'bag',n:'Үлкен арба',cost:300000,x:110,y:450,need:'saw',do:()=>{P.cap=Math.max(P.cap,20)}},
 {id:'reels2',n:'Кәсіби Reels',cost:600000,x:265,y:600,need:'b1',do:()=>{}},
 {id:'help',n:'Көмекші шебер',cost:800000,x:110,y:580,need:'b1',do:()=>addHelper(0)},
 {id:'sup',n:'Материал жабдықтаушы',cost:1200000,x:265,y:470,need:'help',do:()=>{}},
 {id:'b2',n:'Кухня цехы',cost:1500000,x:500,y:560,need:'help',do:()=>{B[2].on=true}},
 {id:'show',n:'Шоурум',cost:3000000,x:625,y:690,need:'b2',do:()=>{}},
-{id:'cour',n:'Жеткізуші',cost:4000000,x:470,y:960,need:'show',do:()=>addHelper(1)},
-{id:'fac',n:'ERXAN фабрикасы',cost:10000000,x:265,y:890,need:'cour',do:()=>{saw.int=.5;P.cap=20}}];
+{id:'cour',n:'Жеткізуші',cost:4000000,x:265,y:340,need:'show',do:()=>addHelper(1)},
+{id:'fac',n:'ERXAN фабрикасы',cost:10000000,x:265,y:890,need:'cour',do:()=>{saw.int=.5;P.cap=30}}];
 const avail=u=>!S.bought[u.id]&&(!u.need||S.bought[u.need]);
-const cac=()=>Math.round((S.bought.reels2?18000:30000)*(S.bought.show?.7:1));
-const KEY='erxan-tycoon-2';
-function save(){try{localStorage.setItem(KEY,JSON.stringify({m:S.money,c:cash.n,b:S.bought,l:S.left,q:S.sq,a:S.ad}))}catch(e){}}
+const cac=()=>Math.round(CFG.cac*(S.bought.reels2?.6:1)*(S.bought.show?.7:1));
+const KEY='erxan-tycoon-3';
+function save(){try{localStorage.setItem(KEY,JSON.stringify({m:S.money,c:cash.n,b:S.bought,l:S.left,q:S.sq,a:S.ad,me:S.mine,st:S.st}))}catch(e){}}
 U.forEach(u=>S.left[u.id]=u.cost);
-try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d){S.money=+d.m||0;cash.n=+d.c||0;S.bought=d.b||{};Object.assign(S.left,d.l||{});S.sq=+d.q||0;S.ad=+d.a||0}}catch(e){}
+try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d){S.money=+d.m||0;cash.n=+d.c||0;S.bought=d.b||{};Object.assign(S.left,d.l||{});S.sq=+d.q||0;S.ad=+d.a||0;S.mine=+d.me||0;Object.assign(S.st,d.st||{})}}catch(e){}
 U.forEach(u=>{if(S.bought[u.id])u.do()});
 
 let ac=null;
@@ -95,15 +124,18 @@ function interact(e,mode){
   if(mode!==0&&inCounter(e)&&counter.items.length<20){let i=-1;for(let j=e.st.length-1;j>=0;j--)if(e.st[j]>=0){i=j;break}
     if(i>=0){counter.items.push(e.st.splice(i,1)[0]);snd(600,.04);return}}
   if(mode==='p'&&P.lock){if(near(e,P.lock.x,P.lock.y,75))return;P.lock=null}
-  if(mode==='p'&&near(e,buy.x,buy.y,58)){if(time-buy.t>.3&&S.money>=SHEET&&S.sq+pile.n+sheets.length<20){buy.t=time;S.money-=SHEET;S.sq++;pop(buy.x,buy.y-40,'−15 000 ₸','#ffd23f');snd(380,.04)}return}
-  if(mode==='p'&&S.bought.reels&&near(e,AD.x,AD.y,58)){if(S.money>0&&S.ad<600000){const p=Math.min(10000,S.money,600000-S.ad);S.money-=p;S.ad+=p;fly.push({x:e.x,y:e.y-40,tx:AD.x,ty:AD.y,t:0,d:.3});snd(820,.03,'triangle')}return}
+  if(mode==='p'&&near(e,buy.x,buy.y,58)){if(time-buy.t>.3&&S.money>=SHEET&&S.sq+pile.n+sheets.length<40){buy.t=time;S.money-=SHEET;S.st.mat+=SHEET;S.sq++;pop(buy.x,buy.y-40,'−15 000 ₸','#ffd23f');snd(380,.04)}return}
+  if(mode==='p'&&S.bought.reels&&near(e,AD.x,AD.y,58)){if(S.money>0&&S.ad<600000){const p=Math.min(10000,S.money,600000-S.ad);S.money-=p;S.ad+=p;S.st.ads+=p;fly.push({x:e.x,y:e.y-40,tx:AD.x,ty:AD.y,t:0,d:.3});snd(820,.03,'triangle')}return}
   if(mode==='p')for(const u of U){if(!avail(u)||!near(e,u.x,u.y,58)||S.money<=0)continue;
-    const p=Math.min(Math.max(1000,Math.ceil(u.cost/45/1000)*1000),S.money,S.left[u.id]);S.money-=p;S.left[u.id]-=p;
+    const p=Math.min(Math.max(1000,Math.ceil(u.cost/45/1000)*1000),S.money,S.left[u.id]);S.money-=p;S.st.upg+=p;S.left[u.id]-=p;
     fly.push({x:e.x,y:e.y-40,tx:u.x,ty:u.y,t:0,d:.3});snd(700+300*(1-S.left[u.id]/u.cost),.03,'triangle');
     if(S.left[u.id]<=0){S.bought[u.id]=1;u.do();P.lock={x:u.x,y:u.y};toast={txt:u.id==='fac'?'Құттықтаймыз! ERXAN MEBEL фабрикасы ашылды':u.n+' ашылды!',t:0};
       [523,659,784,1047].forEach((f,i)=>setTimeout(()=>snd(f,.18,'triangle',.06),i*90));save()}
     return}
 }
+const WS=[[450,895],[495,895],[540,895],[585,895],[450,955],[495,955],[540,955],[585,955]];
+function needKind(){const on=B.filter(b=>b.on).map(b=>b.k);let best=on[0],bv=-1e9;for(const k of on){const w=cust.filter(c=>(c.s==='w'||c.s==='q')&&c.want===k).length,have=counter.items.filter(v=>v===k).length+B[k].out+(B[k].t>0?1:0);const v=w-have-B[k].parts/K[k].need*.5;if(v>bv){bv=v;best=k}}return best}
+const needBench=()=>{const b=B[needKind()];return b.parts<K[b.k].cap?b:bestBench()};
 const bestBench=()=>B.filter(b=>b.on).sort((a,c)=>a.parts/K[a.k].need-c.parts/K[c.k].need)[0];
 
 function updPlayer(dt){
@@ -119,7 +151,7 @@ function updPlayer(dt){
 function updHelper(h,dt){
   let tx,ty;
   if(h.role===0){
-    if(h.s==='get'){if(h.st.length>=h.cap||(h.st.length&&pile.n===0)){h.s='give';h.b=bestBench()}else{tx=pile.x+18;ty=pile.y+28}}
+    if(h.s==='get'){if(h.st.length>=h.cap||(h.st.length&&pile.n===0)){h.s='give';h.b=needBench()}else{tx=pile.x+18;ty=pile.y+28}}
     if(h.s==='give'){const b=h.b;if(!b||!h.st.length){h.s='get';tx=pile.x+18;ty=pile.y+28}else{tx=b.x-105;ty=b.y+22;if(b.parts>=K[b.k].cap&&near(h,tx,ty,24)){const nb=bestBench();if(nb.parts<K[nb.k].cap)h.b=nb}}}
   }else{
     const b=B.filter(b=>b.on).sort((a,c)=>c.out-a.out)[0];
@@ -133,24 +165,37 @@ function updWorld(dt){
   const full=pile.n>=pile.max;saw.spin+=dt*(full||!sheets.length?1:16);
   if(!full){if(S.sq>0){saw.t+=dt;if(saw.t>=saw.int&&(!sheets.length||sheets[sheets.length-1]>85)){saw.t=0;S.sq--;sheets.push(20)}}
     sheets=sheets.map(x=>x+140*dt).filter(x=>{if(x<saw.x-45)return true;pile.n=Math.min(pile.max,pile.n+1);snd(180,.06,'sawtooth',.02);return false})}
-  if(S.bought.sup){supT-=dt;if(supT<=0){supT=.5;if(S.sq+pile.n+sheets.length<12&&S.money>=SHEET){S.money-=SHEET;S.sq++;pop(buy.x,buy.y-40,'−15 000 ₸','#ffd23f')}}}
+  if(S.bought.sup){supT-=dt;if(supT<=0){supT=.5;if(cust.some(c=>c.s==='w')&&S.sq+pile.n+sheets.length<K[needKind()].need+4&&S.money>=SHEET){S.money-=SHEET;S.st.mat+=SHEET;S.sq++;pop(buy.x,buy.y-40,'−15 000 ₸','#ffd23f')}}}
   const sp=S.bought.fac?1.5:1;
   B.forEach(b=>{if(!b.on)return;const k=K[b.k];if(b.parts>=k.need&&b.out<8){b.t+=dt*sp;if(b.t>=k.t){b.t=0;b.parts-=k.need;b.out++;snd(300,.06,'triangle')}}else b.t=0});
-  spawnT-=dt;const q=cust.filter(c=>c.s==='q'),maxQ=S.bought.show?8:6,si=S.bought.fac?1:S.bought.show?1.5:2.2;
-  const stuck=q.length===0&&cash.n<SHEET&&S.ad<cac()&&S.money<cac()&&!counter.items.length&&!P.st.length;
+  if(S.bought.reels){S.rentT+=dt;if(S.rentT>=90){S.rentT=0;S.money-=CFG.rent;S.st.rent+=CFG.rent;pop(WW/2,150,'Аренда −'+fmt(CFG.rent)+' ₸','#ff8a7a');snd(200,.2,'triangle')}}
+  spawnT-=dt;const act=cust.filter(c=>c.s!=='go'),q=cust.filter(c=>c.s==='q'),maxQ=S.bought.show?8:6,si=S.bought.fac?1:S.bought.show?1.5:2.2;
+  const stuck=!act.length&&S.money+cash.n<cac()&&S.ad<cac();
   stuckT=stuck?stuckT+dt:0;if(stuckT>4){stuckT=0;S.money+=200000;toast={txt:'Банк несиесі: +200 000 ₸',t:0}}
-  if(S.bought.reels&&spawnT<=0&&q.length<maxQ&&S.ad>=cac()){S.ad-=cac();pop(AD.x,AD.y-60,'+1 клиент','#ffd23f');const on=B.filter(b=>b.on).map(b=>b.k);
-    cust.push({x:340+rnd(40),y:WH+30,want:on[Math.random()<.45?on.length-1:Math.floor(Math.random()*on.length)],s:'q',col:COLS[Math.floor(Math.random()*COLS.length)],w:0,dir:1,mv:0,wt:0,wq:0,h:-1});spawnT=si*(.7+Math.random()*.6)}
-  q.forEach((c,i)=>{const ar=moveTo(c,counter.x,counter.y+58+i*42,dt,150);if(i||!ar)return;c.wq+=dt;
-    if(c.wq>7&&counter.items.length&&!counter.items.includes(c.want)){c.want=counter.items[0];c.wq=0}
-    const j=counter.items.indexOf(c.want);if(j<0)return;c.wt+=dt;if(c.wt<.3)return;
-    counter.items.splice(j,1);c.h=c.want;c.s='go';const a=K[c.want].p;cash.n+=a;
-    bills(Math.min(6,Math.ceil(a/100000)),c.x,counter.y-30,cash.x,cash.y);pop(c.x,c.y-80,'+'+fmt(a)+' ₸','#8dff9c');snd(990,.08,'triangle')});
-  cust.forEach(c=>{if(c.s==='go')moveTo(c,560,WH+70,dt,150)});cust=cust.filter(c=>c.y<WH+60||c.s==='q');
+  if(S.bought.reels&&spawnT<=0&&act.length<maxQ&&S.ad>=cac()){S.ad-=cac();pop(AD.x,AD.y-60,'+1 клиент','#ffd23f');const on=B.filter(b=>b.on).map(b=>b.k);
+    cust.push({x:340+rnd(40),y:WH+30,want:on[Math.random()<.45?on.length-1:Math.floor(Math.random()*on.length)],s:'q',col:COLS[Math.floor(Math.random()*COLS.length)],w:0,dir:1,mv:0,wt:0,h:-1,spot:-1,at:false});spawnT=si*(.7+Math.random()*.6)}
+  q.forEach((c,i)=>{const ar=moveTo(c,counter.x,counter.y+58+i*42,dt,150);if(i||!ar)return;c.wt+=dt;if(c.wt<.6)return;
+    const k=K[c.want],pre=Math.round(k.p*CFG.pre/100);cash.n+=pre;S.st.rev+=pre;S.st.orders++;
+    const used=cust.filter(o=>o.s==='w'||o.s==='p').map(o=>o.spot);c.spot=WS.findIndex((_,j)=>!used.includes(j));if(c.spot<0)c.spot=0;c.s='w';c.oid=S.st.orders;
+    bills(Math.min(6,Math.ceil(pre/100000)),c.x,counter.y-30,cash.x,cash.y);pop(c.x,c.y-90,'Заказ: '+k.n,'#fff');pop(c.x,c.y-60,'+'+fmt(pre)+' ₸ ('+CFG.pre+'%)','#8dff9c');snd(990,.08,'triangle')});
+  cust.forEach(c=>{
+    if(c.s==='w'){c.at=moveTo(c,WS[c.spot][0],WS[c.spot][1],dt,150);if(c.at)c.dir=-1}
+    else if(c.s==='p'){if(moveTo(c,counter.x+150,counter.y+40,dt,170))sale(c)}
+    else if(c.s==='go')moveTo(c,560,WH+70,dt,150)});
+  for(let i=0;i<counter.items.length;i++){const v=counter.items[i],c=cust.filter(c=>c.s==='w'&&c.at&&c.want===v).sort((a,b)=>a.oid-b.oid)[0];if(c){counter.items.splice(i,1);c.s='p';break}}
+  cust=cust.filter(c=>c.y<WH+60||c.s!=='go');
   fly.forEach(f=>f.t+=dt);fly=fly.filter(f=>f.t<f.d);pops.forEach(p=>p.t+=dt);pops=pops.filter(p=>p.t<1.1);
   if(toast){toast.t+=dt;if(toast.t>3)toast=null}
+  if(rcT>0){rcT-=dt;if(rcT<=0)rc.classList.remove('on')}
 }
 
+let rcT=0;const rc=document.getElementById('rc');
+function sale(c){const k=K[c.want],p=k.p,rest=p-Math.round(p*CFG.pre/100),asm=Math.round(p*CFG.asm/100),own=Math.round(p*CFG.own/100),tax=Math.round(p*CFG.tax/100);
+  c.h=c.want;c.s='go';cash.n+=rest;S.st.rev+=rest;S.money-=asm+own+tax;S.mine+=own;S.st.asm+=asm;S.st.mine+=own;S.st.tax+=tax;S.st.sold++;
+  bills(Math.min(6,Math.ceil(rest/100000)),c.x,c.y-40,cash.x,cash.y);pop(c.x,c.y-80,'+'+fmt(rest)+' ₸ ('+(100-CFG.pre)+'%)','#8dff9c');[660,880].forEach((f,i)=>setTimeout(()=>snd(f,.12,'triangle',.05),i*90));
+  rc.innerHTML='';const b=document.createElement('b');b.textContent=k.n+' сатылды · '+fmt(p)+' ₸';rc.append(b);
+  [['Материал (≈'+CFG.mat+'%)',k.need*SHEET],['Сборщик '+CFG.asm+'%',asm],['Менің '+CFG.own+'%',own],['Салық '+CFG.tax+'%',tax],['Цехқа қалады',p-k.need*SHEET-asm-own-tax]].forEach(([a,v])=>{const d=document.createElement('div');d.textContent=a+': '+fmt(v)+' ₸';rc.append(d)});
+  rc.classList.add('on');rcT=4}
 // ---------- drawing ----------
 function rr(x,y,w,h,r){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h);g.fill()}
 function ell(x,y,a,b){g.beginPath();g.ellipse(x,y,a,b,0,0,Math.PI*2);g.fill()}
@@ -198,14 +243,15 @@ function drawFloor(){
   g.fillStyle='#2f6fe0';rr(10,84,saw.x-38,56,6);g.fillStyle='#2b2f36';g.fillRect(14,92,saw.x-46,40);
   g.fillStyle='#454b55';const off=(time*140*(pile.n>=pile.max?0:1))%24;for(let x=14+off;x<saw.x-34;x+=24)g.fillRect(x,92,10,40);
   sheets.forEach(x=>{g.fillStyle='rgba(0,0,0,.25)';g.fillRect(x-26,100,60,30);g.fillStyle='#c9a77c';g.fillRect(x-30,98,60,30);g.fillStyle='#f2e2c7';g.fillRect(x-30,94,60,28)});
-  if(S.bought.show){g.fillStyle='#7d2f2f';rr(636,760,70,220,10);g.fillStyle='rgba(255,220,150,.18)';rr(630,750,82,240,14)}
+  if(S.bought.show){g.fillStyle='rgba(255,220,150,.18)';rr(630,780,82,90,14)}
 }
 function drawHUD(){
   g.setTransform(dpr,0,0,dpr,0,0);
-  g.fillStyle='rgba(42,26,18,.85)';rr(10,10,200,46,23);g.fillStyle='#3bbf5a';rr(18,20,34,24,4);g.fillStyle='#1f7a36';ell(35,32,6,6);
-  txt(fmt(S.money)+' ₸',198,34,21,'#fff','right');
-  if(S.bought.reels){const s='Жарнама: '+fmt(S.ad)+' ₸ · '+Math.floor(S.ad/cac())+' клиент';g.font='800 14px Nunito,system-ui,sans-serif';const w=g.measureText(s).width+24;
-    g.fillStyle='rgba(42,26,18,.85)';rr(10,62,w,32,16);txt(s,22,79,14,'#ffd23f','left',800)}
+  const pill=(s,x,y,col,right)=>{g.font='800 14px Nunito,system-ui,sans-serif';const w=Math.min(vw/2-14,g.measureText(s).width+24),L=right?x-w:x;g.fillStyle='rgba(42,26,18,.88)';rr(L,y,w,32,16);g.save();g.beginPath();g.rect(L,y,w-6,32);g.clip();txt(s,L+12,y+17,14,col,'left',800);g.restore()};
+  pill('Цех: '+fmt(S.money)+' ₸',8,8,S.money<0?'#ff8a7a':'#fff');pill('Менің '+CFG.own+'%: '+fmt(S.mine)+' ₸',vw-8,8,'#ffd23f',true);
+  if(S.bought.reels)pill('Жарнама: '+fmt(S.ad)+' ₸ · '+Math.floor(S.ad/cac())+' клиент',8,44,'#ff9fd0');
+  const od=K.map((k,i)=>[k.n,cust.filter(c=>(c.s==='w'||c.s==='p')&&c.want===i).length]).filter(a=>a[1]);
+  if(od.length)pill('Заказ: '+od.map(a=>a[0]+' ×'+a[1]).join(', '),vw-8,44,'#8dff9c',true);
   const gl=goal();const m=Math.min(vw-24,460);g.font='800 15px Nunito,system-ui,sans-serif';const tw=Math.min(m,g.measureText(gl[2]).width+30);
   g.fillStyle='rgba(42,26,18,.85)';rr(vw/2-tw/2,vh-56,tw,40,20);txt(gl[2],vw/2,vh-35,15,'#ffd23f','center',800);
   if(toast){const a=Math.min(1,toast.t*4,(3-toast.t)*2),s=Math.min(28,vw/18);g.globalAlpha=a;g.font='900 '+s+'px Nunito';const w=Math.min(vw-20,g.measureText(toast.txt).width+40);
@@ -215,16 +261,19 @@ function drawHUD(){
 }
 function goal(){
   if(cash.n>0)return[cash.x,cash.y,'Кассадағы ақшаны жина'];
-  if(P.st.some(v=>v>=0))return[counter.x,counter.y-48,'Жиһазды сату үстеліне қой'];
-  if(P.st.length){const b=bestBench();return[b.x-105,b.y+10,'Детальдарды шеберге апар']}
+  if(P.st.some(v=>v>=0))return[counter.x,counter.y-48,'Дайын жиһазды үстелге қой — клиент алады'];
+  if(P.st.length){const b=needBench();return[b.x-105,b.y+10,'Детальды '+K[b.k].n+' сборщигіне апар']}
   if(!S.bought.reels)return[AD.x,AD.y,'Клиент жоқ — Reels бөлімін аш'];
-  const q=cust.some(c=>c.s==='q');
-  if(!q&&S.ad<cac()&&(counter.items.length||B.some(b=>b.out)))return[AD.x,AD.y,'Жарнамаға ақша құй — клиент келеді'];
-  const u=U.find(u=>avail(u)&&S.money>=S.left[u.id]);if(u)return[u.x,u.y,u.n+' — ашуға ақша жетеді'];
-  const b=B.filter(b=>b.on&&b.out>0)[0];if(b)return[b.x+120,b.y+10,'Дайын жиһазды ал'];
-  if(pile.n>0)return[pile.x,pile.y,'Станоктан детальдарды ал'];
-  if(!S.sq&&!sheets.length)return[buy.x,buy.y,'Лист сатып ал — 15 000 ₸'];
-  return[pile.x,pile.y,'Станок листті кесіп жатыр'];
+  const wt=cust.filter(c=>c.s==='w'||c.s==='p'),act=cust.some(c=>c.s!=='go');
+  const b=B.filter(b=>b.on&&b.out>0&&wt.some(c=>c.want===b.k))[0];if(b)return[b.x+120,b.y+10,'Дайын '+K[b.k].n+' — үстелге апар'];
+  if(!act&&S.ad<cac())return[AD.x,AD.y,'Жарнамаға ақша құй — клиент келеді'];
+  const u=U.find(u=>avail(u)&&S.money>=S.left[u.id]+300000);if(u)return[u.x,u.y,u.n+' — ашуға ақша жетеді'];
+  if(wt.length){const k=needKind(),bb=B[k],lack=Math.max(0,K[k].need-bb.parts-pile.n-S.sq-sheets.length);
+    if(lack>0)return[buy.x,buy.y,K[k].n+' заказына тағы '+lack+' лист сатып ал'];
+    if(pile.n>0)return[pile.x,pile.y,'Детальды ал — '+K[k].n+' заказы күтіп тұр'];
+    return[pile.x,pile.y,'Станок кесіп жатыр, сборщик жинайды']}
+  if(S.ad<cac())return[AD.x,AD.y,'Жарнамаға ақша құй — клиент келеді'];
+  return[counter.x,counter.y+60,'Клиенттер келе жатыр — заказ қабылда'];
 }
 function draw(){
   g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#2a1a12';g.fillRect(0,0,vw,vh);
@@ -232,7 +281,7 @@ function draw(){
   drawFloor();
   zone(pile.x,pile.y,96,70);zone(buy.x,buy.y,140,66,'#ffd23f');
   for(let i=0;i<Math.min(S.sq,14);i++)item(-1,buy.x+34,buy.y+20-i*4);txt('Лист сатып алу',buy.x-14,buy.y-10,14,'#fff','center',800);txt('15 000 ₸',buy.x-14,buy.y+12,17,'#ffd23f');
-  if(S.bought.reels){zone(AD.x,AD.y,150,80,'#ff4fa0');txt('Жарнамаға',AD.x,AD.y-14,15,'#fff','center',800);txt('ақша құю',AD.x,AD.y+6,15,'#fff','center',800);txt(fmt(cac())+' ₸ = 1 клиент',AD.x,AD.y+28,12,'#ffd23f','center',800)}zone(cash.x,cash.y,100,64,'#8dff9c');zone(counter.x,712,250,46);
+  if(S.bought.reels){zone(AD.x,AD.y,150,80,'#ff4fa0');txt('Жарнамаға',AD.x,AD.y-14,15,'#fff','center',800);txt('ақша құю',AD.x,AD.y+6,15,'#fff','center',800);txt(fmt(cac())+' ₸ = 1 клиент',AD.x,AD.y+28,12,'#ffd23f','center',800)}zone(cash.x,cash.y,100,64,'#8dff9c');g.fillStyle='rgba(122,47,47,.35)';rr(420,860,192,130,16);txt('Күту залы',516,1003,14,'#fff','center',800);zone(counter.x,712,250,46);
   B.forEach(b=>{if(!b.on)return;zone(b.x-105,b.y+10,72,64);zone(b.x+120,b.y+10,72,64)});
   U.forEach(u=>{if(!S.bought[u.id])pad(u)});
   const gl=goal(),dx=gl[0]-P.x,dy=gl[1]-P.y,dl=Math.hypot(dx,dy);
@@ -250,16 +299,16 @@ function draw(){
     L.push([b.y+25,()=>{const t=box(b.x,b.y,124,50,34,'#c98a52','#8f5a30');
       for(let i=0;i<b.parts;i++)item(-1,b.x-44+(i>=10?12:0),t+40-(i%10)*3.2);
       if(b.t>0){g.globalAlpha=.35+.65*b.t/k.t;item(b.k,b.x+18,t+36);g.globalAlpha=1;g.strokeStyle='#ffd23f';g.lineWidth=5;g.beginPath();g.arc(b.x,t-54,12,-Math.PI/2,-Math.PI/2+Math.PI*2*b.t/k.t);g.stroke()}
-      label(k.n+' · '+b.parts+'/'+k.need,b.x,b.y+46)}]);
+      label(k.n+' · '+b.parts+'/'+k.need+' лист',b.x,b.y+46)}]);
     L.push([b.y+30,()=>{for(let i=0;i<b.out;i++)item(b.k,b.x+120+(i%2?12:-12),b.y+28-Math.floor(i/2)*IH[b.k])}])});
   L.push([counter.y+22,()=>{const t=box(counter.x,counter.y,250,44,34,'#f4efe8','#3a2519');txt('ERXAN MEBEL',counter.x,counter.y+5,17,'#ff7a1a');
     counter.items.forEach((v,i)=>item(v,counter.x-108+(i%10)*24,t+22+Math.floor(i/10)*16))}]);
   L.push([cash.y+70,()=>{box(cash.x,cash.y+55,80,36,30,'#5a3b2b','#3a2519');g.fillStyle='#2b2f36';rr(cash.x-14,cash.y+14,28,18,3);label('Касса',cash.x,cash.y+92)}]);
   L.push([cash.y+10,()=>{const n=Math.min(24,Math.ceil(cash.n/50000));for(let i=0;i<n;i++){const c=i%4,r=Math.floor(i/4);g.fillStyle='#1f7a36';rr(cash.x-36+c*18,cash.y+6-r*5,16,8,2);g.fillStyle='#3bbf5a';rr(cash.x-36+c*18,cash.y+3-r*5,16,7,2)}}]);
-  if(S.bought.show)[0,1,2].forEach(k=>{if(B[k].on)L.push([800+k*70,()=>{g.fillStyle='rgba(255,230,160,.35)';ell(671,800+k*70,26,9);g.save();g.translate(671,800+k*70);g.scale(1.6,1.6);item(k,0,0);g.restore()}])});
+  if(S.bought.show)L.push([830,()=>{g.fillStyle='rgba(255,230,160,.35)';ell(671,830,30,9);g.save();g.translate(671,830);g.scale(1.7,1.7);item(2,0,0);g.restore()}]);
   L.push([P.y,()=>person(P,'#2f6fe0','cap',true)]);
   helpers.forEach(h=>L.push([h.y,()=>person(h,h.role?'#e0a020':'#2fa38a','#2b2f36',true)]));
-  cust.forEach(c=>L.push([c.y,()=>{person(c,c.col,null,false);if(c.h>=0)item(c.h,c.x,c.y-58);else if(c.s==='q'&&c.y<counter.y+200)bubble(c)}]));
+  cust.forEach(c=>L.push([c.y,()=>{person(c,c.col,null,false);if(c.h>=0)item(c.h,c.x,c.y-58);else if((c.s==='q'&&c.y<counter.y+200)||c.s==='w')bubble(c)}]));
   L.sort((a,b)=>a[0]-b[0]).forEach(d=>d[1]());
   if(P.st.length>=P.cap)txt('MAX',P.x+P.dir*15,P.y-34-P.st.reduce((s,v)=>s+(v<0?4:IH[v]),0),18,'#ff3b30');
   fly.forEach(f=>{if(f.t<0)return;const p=f.t/f.d,tx=f.toP?P.x:f.tx,ty=f.toP?P.y-40:f.ty,x=f.x+(tx-f.x)*p,y=f.y+(ty-f.y)*p-Math.sin(p*Math.PI)*50;g.fillStyle='#3bbf5a';rr(x-9,y-5,18,10,2);g.fillStyle='#1f7a36';ell(x,y,3,3)});
@@ -272,17 +321,35 @@ cv.addEventListener('pointerdown',e=>{initAudio();joy.on=true;joy.id=e.pointerId
 cv.addEventListener('pointermove',e=>{if(joy.on&&e.pointerId===joy.id){joy.x=e.offsetX;joy.y=e.offsetY}});
 ['pointerup','pointercancel','lostpointercapture'].forEach(t=>cv.addEventListener(t,e=>{if(e.pointerId===joy.id)joy.on=false}));
 const KM={ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r'};
-addEventListener('keydown',e=>{if(KM[e.code]){keys[KM[e.code]]=1;initAudio();e.preventDefault()}});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(KM[e.code]){keys[KM[e.code]]=1;initAudio();e.preventDefault()}});
 addEventListener('keyup',e=>{if(KM[e.code])keys[KM[e.code]]=0});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0;joy.on=false});
 const sb=document.getElementById('snd');sb.onclick=()=>{sound=!sound;sb.textContent='Дыбыс: '+(sound?'иә':'жоқ');initAudio()};
 const rb=document.getElementById('rst');let rt=0;
 rb.onclick=()=>{if(!rb.classList.contains('warn')){rb.classList.add('warn');rb.textContent='Растау?';clearTimeout(rt);rt=setTimeout(()=>{rb.classList.remove('warn');rb.textContent='Басынан'},3000);return}
-  try{localStorage.removeItem(KEY)}catch(e){}saveT=-1e9;location.reload()};
+  try{localStorage.removeItem(KEY);localStorage.removeItem('erxan-cfg')}catch(e){}saveT=-1e9;location.reload()};
 addEventListener('pagehide',()=>{if(saveT>-1)save()});
 
+const rep=document.getElementById('rep'),T=(r,h)=>'<tr>'+r.map(c=>'<'+h+'>'+c+'</'+h+'>').join('')+'</tr>';
+const money=v=>'<span'+(v<0?' class="neg"':'')+'>'+fmt(v)+' ₸</span>';
+function renderRep(){
+  document.getElementById('tk').innerHTML=T(['','Баға','Алдын ала '+CFG.pre+'%','Материал','Сборщик '+CFG.asm+'%','Менің '+CFG.own+'%','Салық '+CFG.tax+'%','Цехқа қалады'],'th')+K.map(k=>{const p=k.p,m=k.need*SHEET,a=p*CFG.asm/100,o=p*CFG.own/100,t=p*CFG.tax/100;
+    return T([k.n,money(p),money(p*CFG.pre/100),money(m)+' ('+k.need+' лист)',money(a),money(o),money(t),money(p-m-a-o-t)],'td')}).join('');
+  const st=S.st;document.getElementById('ts').innerHTML=[['Заказ қабылданды',st.orders+' дана'],['Сатылды (клиент алды)',st.sold+' дана'],['Клиенттерден түскен ақша',money(st.rev)],['Материалға (лист)',money(-st.mat)],['Сборщиктерге',money(-st.asm)],['Жарнамаға (Reels)',money(-st.ads)],['Арендаға ('+fmt(CFG.rent)+' ₸ / 90 сек)',money(-st.rent)],['Салыққа',money(-st.tax)],['Жаңа жабдыққа',money(-st.upg)]].map(r=>T(r,'td')).join('')
+    +'<tr class="me"><td>Менің табысым ('+CFG.own+'%)</td><td>'+money(S.mine)+'</td></tr><tr class="tot"><td>Цех кассасы қазір</td><td>'+money(S.money+cash.n)+'</td></tr>';
+}
+const CF=[['Шкаф ДСП бағасы','p0'],['Шкаф МДФ пленка бағасы','p1'],['Кухня бағасы','p2'],['Алдын ала төлем, %','pre'],['Материал, % (лист 15 000 ₸)','mat'],['Сборщик, %','asm'],['Менің үлесім, %','own'],['Салық, %','tax'],['Аренда (90 сек сайын), ₸','rent'],['1 клиент жарнамасы, ₸','cac']];
+const cf=document.getElementById('cf');
+cf.innerHTML=CF.map(([l,id])=>'<label>'+l+'<input type="number" inputmode="numeric" min="0" id="c_'+id+'"></label>').join('');
+CF.forEach(([l,id])=>{const el=document.getElementById('c_'+id),isP=/^p\d$/.test(id);el.value=isP?CFG.p[+id[1]]:CFG[id];
+  el.addEventListener('change',()=>{const v=Math.max(0,+el.value||0);if(isP)CFG.p[+id[1]]=v;else CFG[id]=v;applyCfg();try{localStorage.setItem('erxan-cfg',JSON.stringify(CFG))}catch(e){}renderRep()})});
+let paused=false;
+document.getElementById('repb').onclick=()=>{renderRep();rep.classList.add('on');paused=true;document.getElementById('repx').focus()};
+const closeRep=()=>{rep.classList.remove('on');paused=false;last=performance.now()};
+document.getElementById('repx').onclick=closeRep;rep.addEventListener('click',e=>{if(e.target===rep)closeRep()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&paused)closeRep()});
 let last=performance.now();
-function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(paused){requestAnimationFrame(frame);return}time+=dt;
   updWorld(dt);updPlayer(dt);helpers.forEach(h=>updHelper(h,dt));
   saveT+=dt;if(saveT>2){saveT=0;save()}
   draw();requestAnimationFrame(frame)}
