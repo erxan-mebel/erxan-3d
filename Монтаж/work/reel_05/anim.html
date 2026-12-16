@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #fff; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// Reel 05: pistachio -> colour palette -> zoom into the kernel -> ERXAN MEBEL kitchen in the same colours.
+// Deterministic: everything is a function of t (seconds). render.js calls window.renderAt(t).
+const W = 1080, H = 1920;
+const cx = document.getElementById('c').getContext('2d');
+
+const PAL = [ // top to bottom in the palette column
+  { hex: '#869887', name: 'Фисташка', sub: 'төменгі фасад, пенал' },
+  { hex: '#5a3a26', name: 'Жаңғақ',   sub: 'витрина іші' },
+  { hex: '#c9a54e', name: 'Алтын',    sub: 'тұтқа, люстра' },
+  { hex: '#bfc2c4', name: 'Мрамор',   sub: 'фартук' },
+  { hex: '#f1f0f2', name: 'Ақ',       sub: 'жоғарғы фасад' },
+];
+
+// ---------- helpers ----------
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const eOut = k => 1 - Math.pow(1 - k, 3);
+const eIn = k => k * k * k;
+const eIO = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const eBack = k => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- pistachio, drawn once at 4x into an offscreen canvas ----------
+const LW = 300, LH = 440, RY = 20, S = 4, PAD = 40;
+const log = document.createElement('canvas');
+log.width = (LW + PAD * 2) * S; log.height = (LH + RY * 2 + PAD * 2) * S;
+(function drawNut() {
+  const g = log.getContext('2d');
+  g.scale(S, S);
+  g.translate(PAD, PAD + RY);
+  const r = rng(7), c = LW / 2;
+  const shell = () => { g.beginPath(); g.moveTo(c, 0);
+    g.bezierCurveTo(c + 175, 10, c + 170, LH * 0.75, c + 25, LH); g.quadraticCurveTo(c, LH + 8, c - 25, LH);
+    g.bezierCurveTo(c - 170, LH * 0.75, c - 175, 10, c, 0); g.closePath(); };
+  const open = () => { g.beginPath(); g.moveTo(c - 4, -4);
+    g.bezierCurveTo(c - 80, 30, c - 75, 190, c - 4, 270); g.bezierCurveTo(c + 6, 250, c + 6, 250, c + 4, 270);
+    g.bezierCurveTo(c + 75, 190, c + 80, 30, c + 4, -4); g.closePath(); };
+  // shell
+  g.save(); shell(); g.clip();
+  const sg = g.createLinearGradient(0, 0, LW, 0);
+  sg.addColorStop(0, '#a98a55'); sg.addColorStop(0.35, '#dcc58f'); sg.addColorStop(0.7, '#d2b577'); sg.addColorStop(1, '#9c7d4a');
+  g.fillStyle = sg; g.fillRect(-10, -10, LW + 20, LH + 30);
+  for (let i = 0; i < 26; i++) { // longitudinal ridges
+    const x = c + (r() - 0.5) * LW * 0.9;
+    g.strokeStyle = `rgba(120,90,45,${0.08 + r() * 0.15})`; g.lineWidth = 1 + r() * 2.5;
+    g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x + (x - c) * 0.3, LH * 0.5, c + (x - c) * 0.2, LH); g.stroke();
+  }
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(110,80,40,${0.1 + r() * 0.2})`; g.beginPath(); g.ellipse(r() * LW, r() * LH, 1 + r() * 3, 1 + r() * 2, 0, 0, 7); g.fill(); }
+  const tg = g.createRadialGradient(c, LH, 2, c, LH, 70); tg.addColorStop(0, 'rgba(90,60,30,0.6)'); tg.addColorStop(1, 'rgba(90,60,30,0)');
+  g.fillStyle = tg; g.fillRect(0, LH - 80, LW, 100);
+  g.restore();
+  // kernel in the opening
+  g.save(); open(); g.clip();
+  const kg = g.createRadialGradient(c + 15, 130, 10, c, 160, 150);
+  kg.addColorStop(0, '#b4c79a'); kg.addColorStop(0.55, '#86a06f'); kg.addColorStop(1, '#55704a');
+  g.fillStyle = kg; g.fillRect(0, -10, LW, 360);
+  for (let i = 0; i < 7; i++) { // papery skin, purple-brown
+    const x = c + (r() < 0.5 ? -1 : 1) * (45 + r() * 30), y = 20 + r() * 240;
+    g.fillStyle = `rgba(${90 + r() * 30},${45 + r() * 20},${50 + r() * 20},${0.35 + r() * 0.4})`;
+    g.beginPath(); g.ellipse(x, y, 5 + r() * 12, 3 + r() * 7, r() * 3, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(210,225,180,${0.15 + r() * 0.2})`; g.beginPath(); g.ellipse(c + (r() - 0.5) * 200, r() * 320, 2 + r() * 6, 1 + r() * 3, 0, 0, 7); g.fill(); }
+  const ks = g.createLinearGradient(c - 110, 0, c + 110, 0);
+  ks.addColorStop(0, 'rgba(40,50,30,0.45)'); ks.addColorStop(0.5, 'rgba(255,255,255,0.08)'); ks.addColorStop(1, 'rgba(40,50,30,0.35)');
+  g.fillStyle = ks; g.fillRect(0, -10, LW, 360);
+  g.restore();
+  // cream inner rim of the cracked shell
+  open(); g.strokeStyle = '#f1ead8'; g.lineWidth = 10; g.stroke();
+  open(); g.strokeStyle = 'rgba(150,120,70,0.6)'; g.lineWidth = 1.5; g.stroke();
+})();
+// log anchor helpers (1x coords inside the offscreen canvas)
+const LOGW = LW + PAD * 2, LOGH = LH + RY * 2 + PAD * 2, TOPY = PAD + RY;
+
+// draw the log so that log-local point (ax, ay) lands at screen (sx, sy) at scale k
+function drawLogAt(ax, ay, sx, sy, k, alpha = 1) {
+  cx.save();
+  cx.globalAlpha = alpha;
+  // soft floor shadow
+  cx.translate(sx, sy); cx.scale(k, k); cx.translate(-ax, -ay);
+  const shg = cx.createRadialGradient(PAD + LW / 2, TOPY + LH + 10, 10, PAD + LW / 2, TOPY + LH + 10, LW * 0.85);
+  shg.addColorStop(0, 'rgba(0,0,0,0.22)'); shg.addColorStop(1, 'rgba(0,0,0,0)');
+  cx.fillStyle = shg; cx.beginPath(); cx.ellipse(PAD + LW / 2 + 30, TOPY + LH + 12, LW * 0.8, RY * 1.1, 0, 0, Math.PI * 2); cx.fill();
+  cx.drawImage(log, 0, 0, LOGW, LOGH);
+  cx.restore();
+}
+
+// ---------- kitchen photo ----------
+const kitchen = new Image();
+kitchen.src = '../../Исходники/kitchen_green_white.jpg';
+const KY = 70; // top of the photo on screen at scale 1 (photo is 1080x1415)
+const KH = 1415;
+const TARGETS = [ // where each colour lives in the photo (screen coords at scale 1)
+  [140, 433 + KY], [298, 550 + KY], [731, 304 + KY], [760, 737 + KY], [400, 420 + KY],
+];
+
+// ---------- primitives ----------
+function circle(x, y, rad, hex, alpha = 1) {
+  if (rad <= 0.5) return;
+  cx.save(); cx.globalAlpha = alpha;
+  cx.shadowColor = 'rgba(0,0,0,0.16)'; cx.shadowBlur = rad * 0.35; cx.shadowOffsetY = rad * 0.1;
+  cx.fillStyle = hex; cx.beginPath(); cx.arc(x, y, rad, 0, Math.PI * 2); cx.fill();
+  cx.restore();
+}
+function bez(p0, p1, p2, p3, u) {
+  const v = 1 - u;
+  return [v * v * v * p0[0] + 3 * v * v * u * p1[0] + 3 * v * u * u * p2[0] + u * u * u * p3[0],
+          v * v * v * p0[1] + 3 * v * v * u * p1[1] + 3 * v * u * u * p2[1] + u * u * u * p3[1]];
+}
+function partialCurve(p0, p1, p2, p3, a, b, color, width, alpha = 1) {
+  if (b <= a) return;
+  cx.save(); cx.globalAlpha = alpha; cx.strokeStyle = color; cx.lineWidth = width; cx.lineCap = 'round';
+  cx.beginPath();
+  for (let i = 0; i <= 60; i++) { const p = bez(p0, p1, p2, p3, lerp(a, b, i / 60)); i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]); }
+  cx.stroke(); cx.restore();
+}
+function text(str, x, y, font, color, alpha = 1, dy = 0, align = 'center') {
+  if (alpha <= 0) return;
+  cx.save(); cx.globalAlpha = alpha; cx.font = font; cx.fillStyle = color; cx.textAlign = align; cx.textBaseline = 'middle';
+  cx.fillText(str, x, y + dy); cx.restore();
+}
+// lower caption card: shows over [a, b)
+function caption(t, a, b, line1, line2) {
+  const k = eOut(prog(t, a, a + 0.35)) * (1 - eIn(prog(t, b - 0.25, b)));
+  if (k <= 0) return;
+  const y = 1290, dy = (1 - k) * 30;
+  cx.save(); cx.globalAlpha = k;
+  cx.font = '800 54px Inter';
+  const w = Math.max(cx.measureText(line1).width, line2 ? (cx.font = '600 40px Inter', cx.measureText(line2).width) : 0) + 90;
+  const h = line2 ? 170 : 110;
+  cx.fillStyle = 'rgba(255,255,255,0.92)'; cx.shadowColor = 'rgba(0,0,0,0.12)'; cx.shadowBlur = 30;
+  cx.beginPath(); cx.roundRect(540 - w / 2, y - h / 2 + dy, w, h, 28); cx.fill();
+  cx.restore();
+  text(line1, 540, line2 ? y - 32 : y, '800 54px Inter', '#1b1b1b', k, dy);
+  if (line2) text(line2, 540, y + 40, '600 40px Inter', '#9a7046', k, dy);
+}
+
+// ---------- layout ----------
+const A_LOG = { x: 330, top: 470 };                // scene A: log top-centre on screen
+const A_COL = { x: 820, y0: 430, step: 130, r: 52 }; // scene A palette column
+const B_COL = { x: 330, y0: 330, step: 165, r: 66 }; // scene B big palette with labels
+
+window.renderAt = function (t) {
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, W, H);
+
+  // ===== Scene A/B: log + palette (0 – 5.6 s) =====
+  if (t < 6.2) {
+    // log: in at 0, out to the left 2.7–3.4
+    const out = eIn(prog(t, 2.7, 3.4));
+    const inK = eOut(prog(t, -0.6, 0.5));
+    const lk = lerp(0.92, 1, inK) * lerp(1, 0.55, out);
+    drawLogAt(PAD + LW / 2, TOPY, A_LOG.x - out * 420, A_LOG.top + (1 - inK) * 40, lk, inK * (1 - out));
+
+    for (let i = 0; i < 5; i++) {
+      const p = PAL[i];
+      const aY = A_COL.y0 + i * A_COL.step;
+      const start = [A_LOG.x + LW / 2 - 24 - out * 420, A_LOG.top + 120 + i * 55];
+      const end = [A_COL.x - A_COL.r, aY];
+      const c1 = [start[0] + 150, start[1]], c2 = [end[0] - 170, end[1]];
+      const draw = eIO(prog(t, 0.5 + i * 0.16, 1.3 + i * 0.16));
+      const retract = eIn(prog(t, 2.6, 3.1));
+      partialCurve(start, c1, c2, end, retract, draw, i === 4 ? '#bdbbb2' : p.hex, 3, 0.85);
+      // circle: pops at line end, then moves to the big column (3.0–3.9), then exits (5.2–5.8)
+      const pop = eBack(prog(t, 1.15 + i * 0.16, 1.55 + i * 0.16));
+      const mv = eIO(prog(t, 3.0 + i * 0.05, 3.9 + i * 0.05));
+      const ex = eIn(prog(t, 5.2 + i * 0.05, 5.7 + i * 0.05));
+      const x = lerp(A_COL.x, B_COL.x, mv), y = lerp(aY, B_COL.y0 + i * B_COL.step, mv);
+      const rad = lerp(A_COL.r, B_COL.r, mv) * pop * (1 - ex);
+      circle(x, y, rad, p.hex);
+      if (i === 4 && rad > 0) { cx.save(); cx.strokeStyle = 'rgba(0,0,0,0.08)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, rad, 0, Math.PI * 2); cx.stroke(); cx.restore(); }
+      // labels in scene B
+      const lab = eOut(prog(t, 3.7 + i * 0.12, 4.1 + i * 0.12)) * (1 - ex);
+      const ly = B_COL.y0 + i * B_COL.step;
+      text(p.name, B_COL.x + 110 + (1 - lab) * 30, ly - 22, '800 56px Inter', '#1b1b1b', lab, 0, 'left');
+      text(p.sub, B_COL.x + 110 + (1 - lab) * 30, ly + 28, '500 36px Inter', '#8a8a86', lab, 0, 'left');
+    }
+    caption(t, -1, 2.8, 'Кухня түсін фисташкадан алдық', null);
+    caption(t, 3.4, 5.4, 'Бір кухня — бес түс', 'қабық, өзек, алтын жарқыл');
+  }
+
+  // ===== Scene C: fly into the wood (5.5 – 8.3 s) =====
+  if (t >= 5.5 && t < 8.6) {
+    const ap = eOut(prog(t, 5.5, 6.0));
+    const z = eIn(prog(t, 5.7, 8.2));
+    // anchor: front lip of the cut face, where white bark meets the warm wood
+    const ax = PAD + LW / 2 + 5, ay = TOPY + 120;
+    const k = lerp(1.6, 16, z);
+    const sy = lerp(980, 960, z);
+    drawLogAt(ax, ay, 540, sy, k, ap);
+    caption(t, 6.0, 7.9, 'Фисташка түсі — тренд', null);
+  }
+
+  // ===== Scene D: the kitchen (7.9 – 13 s) =====
+  if (t >= 7.9) {
+    const a = eOut(prog(t, 7.9, 8.5));
+    const s = lerp(1.22, 1.0, eOut(prog(t, 7.9, 9.6)));
+    cx.save(); cx.globalAlpha = a;
+    cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, W, H);
+    // zoom around the countertop so the move continues the wood zoom
+    const fx = 550, fy = 971 + KY;
+    cx.translate(fx, fy); cx.scale(s, s); cx.translate(-fx, -fy);
+    if (kitchen.complete) cx.drawImage(kitchen, 0, KY, 1080, KH);
+    cx.restore();
+    // soft fade from photo floor into the white footer
+    const fg = cx.createLinearGradient(0, KY + KH - 160, 0, KY + KH + 10);
+    fg.addColorStop(0, 'rgba(255,255,255,0)'); fg.addColorStop(1, `rgba(255,255,255,${a})`);
+    cx.fillStyle = fg; cx.fillRect(0, KY + KH - 160, W, 180);
+    cx.fillStyle = `rgba(255,255,255,${a})`; cx.fillRect(0, KY + KH, W, H);
+
+    // palette dots + lines to where each colour sits
+    const order = [0, 1, 4, 2, 3]; // left→right by target x: Фисташка, Жаңғақ, Ақ, Алтын, Мрамор
+    order.forEach((pi, j) => {
+      const p = PAL[pi];
+      const dx = 300 + j * 120, dy = 1575;
+      const pop = eBack(prog(t, 9.4 + j * 0.1, 9.8 + j * 0.1));
+      const ln = eIO(prog(t, 9.9 + j * 0.15, 10.7 + j * 0.15));
+      const tg = TARGETS[pi];
+      const p0 = [dx, dy - 34], p3 = tg, p1 = [dx, dy - 220], p2 = [tg[0], tg[1] + 200];
+      partialCurve(p0, p1, p2, p3, 0, ln, '#ffffff', 7, 0.9);
+      partialCurve(p0, p1, p2, p3, 0, ln, pi === 4 ? '#bdbbb2' : p.hex, 3, 1);
+      const ring = eBack(prog(t, 10.6 + j * 0.15, 10.9 + j * 0.15));
+      if (ring > 0) {
+        cx.save(); cx.lineWidth = 5; cx.strokeStyle = '#fff'; cx.fillStyle = p.hex;
+        cx.beginPath(); cx.arc(tg[0], tg[1], 14 * ring, 0, Math.PI * 2); cx.fill(); cx.stroke(); cx.restore();
+      }
+      circle(dx, dy, 34 * pop, p.hex);
+      if (pi === 4 && pop > 0) { cx.save(); cx.strokeStyle = 'rgba(0,0,0,0.1)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(dx, dy, 34 * pop, 0, Math.PI * 2); cx.stroke(); cx.restore(); }
+    });
+
+    const e = eOut(prog(t, 11.2, 11.7));
+    text('ERXAN MEBEL', 540, 1690, '900 76px Inter', '#1b1b1b', e, (1 - e) * 24);
+    text('Кухняңызды түсіне дейін жобалаймыз', 540, 1772, '600 40px Inter', '#9a7046', e, (1 - e) * 24);
+  }
+};
+
+kitchen.onload = () => document.fonts.ready.then(() => { window.renderAt(0); window.ready = true; });
+</script>
+</body>
+</html>
