@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #fff; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// Reel 07: banana -> colour palette -> zoom in -> a bedroom drawn in the same colours.
+// Deterministic: everything is a function of t (seconds). render.js calls window.renderAt(t).
+const W = 1080, H = 1920;
+const cx = document.getElementById('c').getContext('2d');
+
+const PAL = [ // top to bottom in the palette column
+  { hex: '#93a957', name: 'Жасыл',   sub: 'жастық, плед' },
+  { hex: '#d9a42c', name: 'Алтын',   sub: 'тұтқалар, шамдар' },
+  { hex: '#efd47a', name: 'Сары',    sub: 'жастықтар' },
+  { hex: '#f6edd2', name: 'Кілегей', sub: 'кереует, тумбалар' },
+  { hex: '#5b3f33', name: 'Қоңыр',   sub: 'еден' },
+];
+
+// ---------- helpers ----------
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const eOut = k => 1 - Math.pow(1 - k, 3);
+const eIn = k => k * k * k;
+const eIO = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const eBack = k => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- banana bunch, drawn once at 4x into an offscreen canvas ----------
+const LW = 420, LH = 360, RY = 20, S = 4, PAD = 40;
+const log = document.createElement('canvas');
+log.width = (LW + PAD * 2) * S; log.height = (LH + RY * 2 + PAD * 2) * S;
+const BAN = [ // back to front: [P0, P1, P2, P3]
+  [[175, 28], [210, 90], [300, 195], [405, 212]],
+  [[165, 28], [165, 120], [250, 240], [372, 258]],
+  [[155, 28], [120, 140], [185, 285], [322, 305]],
+  [[145, 28], [55, 120], [55, 300], [200, 338]],
+];
+function bezL(P, u) { const v = 1 - u; return [0, 1].map(d => v * v * v * P[0][d] + 3 * v * v * u * P[1][d] + 3 * v * u * u * P[2][d] + u * u * u * P[3][d]); }
+(function drawBananas() {
+  const g = log.getContext('2d');
+  g.scale(S, S);
+  g.translate(PAD, PAD + RY);
+  BAN.forEach((P, bi) => {
+    const N = 60, L = [], R = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, p = bezL(P, u), q = bezL(P, Math.min(1, u + 0.01)), p0 = bezL(P, Math.max(0, u - 0.01));
+      let tx = q[0] - p0[0], ty = q[1] - p0[1]; const l = Math.hypot(tx, ty); tx /= l; ty /= l;
+      const th = u < 0.15 ? lerp(6, 26, u / 0.15) : u > 0.9 ? lerp(30, 14, (u - 0.9) / 0.1) : 26 + 6 * Math.sin((u - 0.15) / 0.75 * Math.PI);
+      L.push([p[0] - ty * th, p[1] + tx * th]); R.push([p[0] + ty * th, p[1] - tx * th]);
+    }
+    const path = () => { g.beginPath(); L.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); R.slice().reverse().forEach(p => g.lineTo(...p)); g.closePath(); };
+    g.save(); path(); g.clip();
+    const gr = g.createLinearGradient(P[0][0], P[0][1], P[3][0], P[3][1]);
+    gr.addColorStop(0, '#93a957'); gr.addColorStop(0.18, '#c9c246'); gr.addColorStop(0.35, '#f0cf3a'); gr.addColorStop(1, '#f2d14a');
+    g.fillStyle = gr; g.fillRect(-20, -20, LW + 40, LH + 40);
+    // shade on the lower edge, highlight on the upper
+    g.lineWidth = 16; g.strokeStyle = 'rgba(190,130,20,0.35)'; g.beginPath(); R.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke();
+    g.lineWidth = 10; g.strokeStyle = 'rgba(255,250,210,0.45)'; g.beginPath(); L.slice(8, 50).forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke();
+    // ridge
+    g.lineWidth = 1.6; g.strokeStyle = 'rgba(170,120,20,0.35)'; g.beginPath();
+    for (let i = 6; i <= 56; i++) { const p = bezL(P, i / N); i > 6 ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); } g.stroke();
+    g.restore();
+    path(); g.strokeStyle = 'rgba(150,100,20,0.45)'; g.lineWidth = 1.5; g.stroke();
+    const t = bezL(P, 1);
+    if (bi === 3) { // the cut banana shows its cream flesh
+      g.fillStyle = '#f6ecc8'; g.strokeStyle = '#d9b550'; g.lineWidth = 3;
+      g.beginPath(); g.ellipse(t[0] + 2, t[1], 14, 30, 0.9, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(200,170,90,0.6)'; g.beginPath(); g.ellipse(t[0] + 2, t[1], 4, 8, 0.9, 0, Math.PI * 2); g.fill();
+    } else {
+      g.fillStyle = '#4e3529'; g.beginPath(); g.ellipse(t[0], t[1], 9, 12, 0.6, 0, Math.PI * 2); g.fill();
+    }
+  });
+  // crown
+  g.fillStyle = '#6b4a35'; g.beginPath(); g.ellipse(160, 22, 34, 16, -0.1, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#93a957'; g.beginPath(); g.ellipse(166, 16, 18, 8, -0.1, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(60,40,30,0.5)'; g.beginPath(); g.ellipse(166, 16, 8, 4, 0, 0, Math.PI * 2); g.fill();
+})();
+// log anchor helpers (1x coords inside the offscreen canvas)
+const LOGW = LW + PAD * 2, LOGH = LH + RY * 2 + PAD * 2, TOPY = PAD + RY;
+
+// draw the log so that log-local point (ax, ay) lands at screen (sx, sy) at scale k
+function drawLogAt(ax, ay, sx, sy, k, alpha = 1) {
+  cx.save();
+  cx.globalAlpha = alpha;
+  // soft floor shadow
+  cx.translate(sx, sy); cx.scale(k, k); cx.translate(-ax, -ay);
+  const shg = cx.createRadialGradient(PAD + LW / 2, TOPY + LH + 10, 10, PAD + LW / 2, TOPY + LH + 10, LW * 0.85);
+  shg.addColorStop(0, 'rgba(0,0,0,0.22)'); shg.addColorStop(1, 'rgba(0,0,0,0)');
+  cx.fillStyle = shg; cx.beginPath(); cx.ellipse(PAD + LW / 2, TOPY + LH, LW * 0.45, RY * 0.9, 0, 0, Math.PI * 2); cx.fill();
+  cx.drawImage(log, 0, 0, LOGW, LOGH);
+  cx.restore();
+}
+
+// ---------- illustrated bedroom (front view), coloured part by part ----------
+const KY = 100;
+const FILL = [];
+const TARGETS = [[700, 1035], [180, 872], [385, 885], [540, 720], [900, 1350]];
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; }
+function drawKitchen(t, fillAt) {
+  const k = i => eOut(prog(t, fillAt[i], fillAt[i] + 0.5));
+  const paint = (i, base = '#ffffff') => { cx.fillStyle = base; cx.fill(); cx.fillStyle = hexA(PAL[i].hex, k(i)); cx.fill(); };
+  const line = 'rgba(70,55,30,0.25)';
+  const rr = (x, y, w, h, r) => { cx.beginPath(); cx.roundRect(x, y, w, h, r); };
+  // ceiling, cove light, wall with moulding
+  cx.fillStyle = '#fbf8f0'; cx.fillRect(0, 100, 1080, 1060);
+  cx.fillStyle = 'rgba(255,214,120,0.25)'; cx.fillRect(0, 176, 1080, 14);
+  cx.strokeStyle = line; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(0, 190); cx.lineTo(1080, 190); cx.stroke();
+  cx.strokeStyle = 'rgba(70,55,30,0.12)'; cx.lineWidth = 3;
+  for (const [x, w] of [[40, 220], [300, 480], [820, 220]]) cx.strokeRect(x, 380, w, 700);
+  // chandelier
+  const gold = k(1) > 0 ? hexA(PAL[1].hex, 0.3 + 0.7 * k(1)) : '#c9c2b4';
+  cx.strokeStyle = gold; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(540, 190); cx.lineTo(540, 270); cx.stroke();
+  for (const d of [-70, -40, 0, 40, 70]) { cx.beginPath(); cx.moveTo(540, 330); cx.quadraticCurveTo(540 + d * 1.2, 300, 540 + d, 250); cx.quadraticCurveTo(540 + d * 0.3, 290, 540, 330); cx.stroke(); }
+  cx.fillStyle = 'rgba(255,230,160,0.5)'; cx.beginPath(); cx.arc(540, 300, 18, 0, Math.PI * 2); cx.fill();
+  // headboard (arched)
+  cx.beginPath(); cx.moveTo(290, 980); cx.lineTo(290, 700); cx.quadraticCurveTo(300, 640, 380, 640); cx.quadraticCurveTo(540, 600, 700, 640);
+  cx.quadraticCurveTo(780, 640, 790, 700); cx.lineTo(790, 980); cx.closePath(); paint(3); cx.strokeStyle = line; cx.lineWidth = 3; cx.stroke();
+  cx.beginPath(); cx.moveTo(315, 980); cx.lineTo(315, 710); cx.quadraticCurveTo(325, 665, 390, 665); cx.quadraticCurveTo(540, 628, 690, 665);
+  cx.quadraticCurveTo(755, 665, 765, 710); cx.lineTo(765, 980); cx.strokeStyle = 'rgba(70,55,30,0.12)'; cx.lineWidth = 2; cx.stroke();
+  // nightstands with knobs, lamps
+  for (const x of [90, 810]) {
+    rr(x, 900, 180, 250, 6); paint(3); cx.strokeStyle = line; cx.lineWidth = 3; cx.stroke();
+    for (const y of [915, 1030]) { rr(x + 14, y, 152, 100, 4); cx.strokeStyle = 'rgba(70,55,30,0.15)'; cx.lineWidth = 2; cx.stroke();
+      cx.fillStyle = gold; cx.beginPath(); cx.arc(x + 90, y + 50, 8, 0, Math.PI * 2); cx.fill(); }
+    cx.fillStyle = gold; cx.beginPath(); cx.ellipse(x + 90, 870, 26, 30, 0, 0, Math.PI * 2); cx.fill(); cx.fillRect(x + 84, 830, 12, 20);
+    cx.fillStyle = '#fffaf0'; cx.strokeStyle = line; cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(x + 50, 840); cx.lineTo(x + 130, 840); cx.lineTo(x + 115, 760); cx.lineTo(x + 65, 760); cx.closePath(); cx.fill(); cx.stroke();
+  }
+  // pillows
+  const pil = [[318, 835, 135, 100, 2], [430, 850, 110, 90, 0], [540, 850, 110, 90, 0], [627, 835, 135, 100, 2]];
+  for (const [x, y, w, h, i] of pil) { rr(x, y, w, h, 26); paint(i); cx.strokeStyle = line; cx.lineWidth = 2; cx.stroke(); }
+  // duvet, throw, bed base
+  rr(250, 915, 580, 200, 18); cx.fillStyle = '#fffdf7'; cx.fill(); cx.strokeStyle = line; cx.lineWidth = 2; cx.stroke();
+  cx.fillStyle = '#ffffff'; cx.fillRect(250, 1010, 580, 0);
+  cx.beginPath(); cx.rect(250, 1000, 580, 62); paint(0);
+  cx.beginPath(); cx.rect(250, 1062, 580, 20); paint(2);
+  for (let x = 262; x < 830; x += 16) { cx.strokeStyle = k(0) > 0 ? hexA(PAL[0].hex, k(0)) : '#d8d4cc'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(x, 1082); cx.lineTo(x, 1098); cx.stroke(); }
+  rr(270, 1110, 540, 50, 8); paint(3); cx.strokeStyle = line; cx.lineWidth = 2; cx.stroke();
+  // floor
+  cx.beginPath(); cx.rect(0, 1160, 1080, 340); paint(4, '#efe9df');
+  cx.strokeStyle = `rgba(255,255,255,${0.12 + 0.15 * k(4)})`; cx.lineWidth = 2;
+  for (let x = -400; x < 1500; x += 120) { cx.beginPath(); cx.moveTo(540 + (x - 540) * 0.5, 1160); cx.lineTo(540 + (x - 540) * 1.6, 1500); cx.stroke(); }
+  if (k(4) < 0.01) { cx.strokeStyle = 'rgba(70,55,30,0.12)'; for (let x = -400; x < 1500; x += 120) { cx.beginPath(); cx.moveTo(540 + (x - 540) * 0.5, 1160); cx.lineTo(540 + (x - 540) * 1.6, 1500); cx.stroke(); } }
+  cx.fillStyle = '#ffffff'; cx.fillRect(0, 1150, 1080, 12); cx.strokeStyle = line; cx.lineWidth = 2; cx.strokeRect(-2, 1150, 1084, 12);
+}
+// ---------- primitives ----------
+function circle(x, y, rad, hex, alpha = 1) {
+  if (rad <= 0.5) return;
+  cx.save(); cx.globalAlpha = alpha;
+  cx.shadowColor = 'rgba(0,0,0,0.16)'; cx.shadowBlur = rad * 0.35; cx.shadowOffsetY = rad * 0.1;
+  cx.fillStyle = hex; cx.beginPath(); cx.arc(x, y, rad, 0, Math.PI * 2); cx.fill();
+  cx.restore();
+}
+function bez(p0, p1, p2, p3, u) {
+  const v = 1 - u;
+  return [v * v * v * p0[0] + 3 * v * v * u * p1[0] + 3 * v * u * u * p2[0] + u * u * u * p3[0],
+          v * v * v * p0[1] + 3 * v * v * u * p1[1] + 3 * v * u * u * p2[1] + u * u * u * p3[1]];
+}
+function partialCurve(p0, p1, p2, p3, a, b, color, width, alpha = 1) {
+  if (b <= a) return;
+  cx.save(); cx.globalAlpha = alpha; cx.strokeStyle = color; cx.lineWidth = width; cx.lineCap = 'round';
+  cx.beginPath();
+  for (let i = 0; i <= 60; i++) { const p = bez(p0, p1, p2, p3, lerp(a, b, i / 60)); i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]); }
+  cx.stroke(); cx.restore();
+}
+function text(str, x, y, font, color, alpha = 1, dy = 0, align = 'center') {
+  if (alpha <= 0) return;
+  cx.save(); cx.globalAlpha = alpha; cx.font = font; cx.fillStyle = color; cx.textAlign = align; cx.textBaseline = 'middle';
+  cx.fillText(str, x, y + dy); cx.restore();
+}
+// lower caption card: shows over [a, b)
+function caption(t, a, b, line1, line2) {
+  const k = eOut(prog(t, a, a + 0.35)) * (1 - eIn(prog(t, b - 0.25, b)));
+  if (k <= 0) return;
+  const y = 1290, dy = (1 - k) * 30;
+  cx.save(); cx.globalAlpha = k;
+  cx.font = '800 60px Inter';
+  const w = Math.max(cx.measureText(line1).width, line2 ? (cx.font = '600 40px Inter', cx.measureText(line2).width) : 0) + 90;
+  const h = line2 ? 170 : 110;
+  cx.fillStyle = 'rgba(255,255,255,0.92)'; cx.shadowColor = 'rgba(0,0,0,0.12)'; cx.shadowBlur = 30;
+  cx.beginPath(); cx.roundRect(540 - w / 2, y - h / 2 + dy, w, h, 28); cx.fill();
+  cx.restore();
+  text(line1, 540, line2 ? y - 32 : y, '800 60px Inter', '#1b1b1b', k, dy);
+  if (line2) text(line2, 540, y + 40, '600 40px Inter', '#9a7046', k, dy);
+}
+
+// ---------- layout ----------
+const A_LOG = { x: 310, top: 480 };                // scene A: log top-centre on screen
+const A_COL = { x: 820, y0: 430, step: 130, r: 52 }; // scene A palette column
+const B_COL = { x: 330, y0: 330, step: 165, r: 66 }; // scene B big palette with labels
+
+[1, 2, 3, 0, 4].forEach((pi, j) => { FILL[pi] = 10.6 + j * 0.15; });
+window.renderAt = function (t) {
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, W, H);
+
+  // ===== Scene A/B: log + palette (0 – 5.6 s) =====
+  if (t < 6.2) {
+    // log: in at 0, out to the left 2.7–3.4
+    const out = eIn(prog(t, 2.7, 3.4));
+    const inK = eOut(prog(t, -0.6, 0.5));
+    const lk = 1.3 * lerp(0.92, 1, inK) * lerp(1, 0.55, out);
+    drawLogAt(PAD + LW / 2, TOPY, A_LOG.x - out * 420, A_LOG.top + (1 - inK) * 40, lk, inK * (1 - out));
+
+    for (let i = 0; i < 5; i++) {
+      const p = PAL[i];
+      const aY = A_COL.y0 + i * A_COL.step;
+      const SP = [bezL(BAN[0], 0.12), bezL(BAN[1], 0.45), bezL(BAN[2], 0.55), bezL(BAN[3], 1), bezL(BAN[0], 1)][i];
+      const start = [A_LOG.x - out * 420 + (SP[0] - LW / 2) * lk, A_LOG.top + (1 - inK) * 40 + SP[1] * lk];
+      const end = [A_COL.x - A_COL.r, aY];
+      const c1 = [start[0] + 150, start[1]], c2 = [end[0] - 170, end[1]];
+      const draw = eIO(prog(t, 0.5 + i * 0.16, 1.3 + i * 0.16));
+      const retract = eIn(prog(t, 2.6, 3.1));
+      partialCurve(start, c1, c2, end, retract, draw, '#3a2a36', 2.5, 0.8);
+      const dotK = (1 - retract) * eOut(prog(t, 0.5 + i * 0.16, 0.7 + i * 0.16)) * (1 - out);
+      if (dotK > 0) { cx.save(); cx.globalAlpha = dotK; cx.fillStyle = '#fff'; cx.strokeStyle = '#3a2a36'; cx.lineWidth = 2.5;
+        cx.beginPath(); cx.arc(start[0], start[1], 7, 0, Math.PI * 2); cx.fill(); cx.stroke(); cx.restore(); }
+      // circle: pops at line end, then moves to the big column (3.0–3.9), then exits (5.2–5.8)
+      const pop = eBack(prog(t, 1.15 + i * 0.16, 1.55 + i * 0.16));
+      const mv = eIO(prog(t, 3.0 + i * 0.05, 3.9 + i * 0.05));
+      const ex = eIn(prog(t, 5.2 + i * 0.05, 5.7 + i * 0.05));
+      const x = lerp(A_COL.x, B_COL.x, mv), y = lerp(aY, B_COL.y0 + i * B_COL.step, mv);
+      const rad = lerp(A_COL.r, B_COL.r, mv) * pop * (1 - ex);
+      circle(x, y, rad, p.hex);
+      if (i === 3 && rad > 0) { cx.save(); cx.strokeStyle = 'rgba(0,0,0,0.08)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, rad, 0, Math.PI * 2); cx.stroke(); cx.restore(); }
+      // labels in scene B
+      const lab = eOut(prog(t, 3.7 + i * 0.12, 4.1 + i * 0.12)) * (1 - ex);
+      const ly = B_COL.y0 + i * B_COL.step;
+      text(p.name, B_COL.x + 110 + (1 - lab) * 30, ly - 22, '800 56px Inter', '#1b1b1b', lab, 0, 'left');
+      text(p.sub, B_COL.x + 110 + (1 - lab) * 30, ly + 28, '500 36px Inter', '#8a8a86', lab, 0, 'left');
+    }
+    caption(t, -1, 2.8, 'Бөлме түсін бананнан алдық', null);
+    caption(t, 3.4, 5.4, 'Бір банан — бес түс', 'сабақ, қабық, жұмсақ өзек');
+  }
+
+  // ===== Scene C: fly into the wood (5.5 – 8.3 s) =====
+  if (t >= 5.5 && t < 8.6) {
+    const ap = eOut(prog(t, 5.5, 6.0));
+    const z = eIn(prog(t, 5.7, 8.2));
+    // anchor: front lip of the cut face, where white bark meets the warm wood
+    const P5 = bezL(BAN[2], 0.55); const ax = PAD + P5[0], ay = TOPY + P5[1];
+    const k = lerp(1.6, 12, z);
+    const sy = lerp(900, 960, z);
+    drawLogAt(ax, ay, 540, sy, k, ap);
+    caption(t, 6.0, 7.9, 'Жылы, жарық, тыныш', null);
+  }
+
+  // ===== Scene D: the kitchen (7.9 – 13 s) =====
+  if (t >= 7.9) {
+    const a = eOut(prog(t, 7.9, 8.5));
+    const s = lerp(1.22, 1.0, eOut(prog(t, 7.9, 9.6)));
+    cx.save(); cx.globalAlpha = a;
+    cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, W, H);
+    // zoom around the countertop so the move continues the wood zoom
+    const fx = 540, fy = 900;
+    cx.translate(fx, fy); cx.scale(s, s); cx.translate(-fx, -fy);
+    drawKitchen(t, FILL);
+    cx.restore();
+    const fg = cx.createLinearGradient(0, 1380, 0, 1490);
+    fg.addColorStop(0, 'rgba(255,255,255,0)'); fg.addColorStop(1, `rgba(255,255,255,${a})`);
+    cx.fillStyle = fg; cx.fillRect(0, 1380, W, 110);
+    cx.fillStyle = `rgba(255,255,255,${a})`; cx.fillRect(0, 1490, W, H);
+
+    // palette dots + lines to where each colour sits
+    const order = [1, 2, 3, 0, 4]; // left→right by target x
+    order.forEach((pi, j) => {
+      const p = PAL[pi];
+      const dx = 300 + j * 120, dy = 1530;
+      const pop = eBack(prog(t, 9.4 + j * 0.1, 9.8 + j * 0.1));
+      const ln = eIO(prog(t, 9.9 + j * 0.15, 10.7 + j * 0.15));
+      const tg = TARGETS[pi];
+      const p0 = [dx, dy - 34], p3 = tg, p1 = [dx, dy - 220], p2 = [tg[0], tg[1] + 200];
+      partialCurve(p0, p1, p2, p3, 0, ln, '#ffffff', 7, 0.9);
+      partialCurve(p0, p1, p2, p3, 0, ln, pi === 3 ? '#cdbf98' : p.hex, 3, 1);
+      const ring = eBack(prog(t, 10.6 + j * 0.15, 10.9 + j * 0.15));
+      if (ring > 0) {
+        cx.save(); cx.lineWidth = 5; cx.strokeStyle = '#fff'; cx.fillStyle = p.hex;
+        cx.beginPath(); cx.arc(tg[0], tg[1], 14 * ring, 0, Math.PI * 2); cx.fill(); cx.stroke(); cx.restore();
+      }
+      circle(dx, dy, 34 * pop, p.hex);
+      if (pi === 3 && pop > 0) { cx.save(); cx.strokeStyle = 'rgba(0,0,0,0.1)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(dx, dy, 34 * pop, 0, Math.PI * 2); cx.stroke(); cx.restore(); }
+    });
+
+    const e = eOut(prog(t, 11.2, 11.7));
+    text('ERXAN MEBEL', 540, 1660, '900 76px Inter', '#1b1b1b', e, (1 - e) * 24);
+    text('Жатын бөлмені түсіне дейін жобалаймыз', 540, 1745, '600 40px Inter', '#9a7046', e, (1 - e) * 24);
+  }
+};
+
+document.fonts.ready.then(() => { window.renderAt(0); window.ready = true; });
+</script>
+</body>
+</html>
