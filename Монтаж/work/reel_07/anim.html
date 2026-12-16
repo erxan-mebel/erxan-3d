@@ -16,11 +16,11 @@ const W = 1080, H = 1920;
 const cx = document.getElementById('c').getContext('2d');
 
 const PAL = [ // top to bottom in the palette column
-  { hex: '#93a957', name: 'Жасыл',   sub: 'жастық, плед' },
-  { hex: '#d9a42c', name: 'Алтын',   sub: 'тұтқалар, шамдар' },
-  { hex: '#efd47a', name: 'Сары',    sub: 'жастықтар' },
-  { hex: '#f6edd2', name: 'Кілегей', sub: 'кереует, тумбалар' },
-  { hex: '#5b3f33', name: 'Қоңыр',   sub: 'еден' },
+  { hex: '#8fa043', name: 'Жасыл',       sub: 'плед, жастықтар' },
+  { hex: '#d9a42c', name: 'Алтын',       sub: 'люстра, бра' },
+  { hex: '#efd47a', name: 'Сары',        sub: 'жастықтар' },
+  { hex: '#f4ead2', name: 'Кілегей',     sub: 'кереует, отырғыш' },
+  { hex: '#b5bf5e', name: 'Ашық жасыл',  sub: 'шам, ваза' },
 ];
 
 // ---------- helpers ----------
@@ -41,7 +41,7 @@ const photo = new Image();
 photo.src = '../../Исходники/banana_photo.jpg';
 const photoReady = new Promise(res => { photo.onload = () => { log.getContext('2d').drawImage(photo, -CX0, -CY0); res(); }; });
 const P = (x, y) => [x - CX0, y - CY0]; // photo coords -> local
-const SPTS = [P(250, 520), P(90, 700), P(450, 760), P(370, 1090), P(905, 765)]; // stem, shaded peel, peel, flesh, tip
+const SPTS = [P(250, 520), P(90, 700), P(450, 760), P(370, 1090), P(345, 565)]; // stem, shaded peel, peel, flesh, light stem
 // log anchor helpers (1x coords inside the offscreen canvas)
 const LOGW = LW + PAD * 2, LOGH = LH + RY * 2 + PAD * 2, TOPY = PAD + RY;
 
@@ -62,7 +62,9 @@ function drawLogAt(ax, ay, sx, sy, k, alpha = 1) {
 // ---------- illustrated bedroom (front view), coloured part by part ----------
 const KY = 100;
 const FILL = [];
-const TARGETS = [[700, 1035], [180, 872], [385, 885], [540, 720], [900, 1350]];
+const TARGETS = [[344, 1063], [539, 219], [305, 862], [746, 632], [143, 862]];
+const room = new Image(); room.src = '../../Исходники/bedroom_banana_ai.jpg';
+const roomReady = new Promise(r => { room.onload = r; });
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; }
 function drawKitchen(t, fillAt) {
   const k = i => eOut(prog(t, fillAt[i], fillAt[i] + 0.5));
@@ -222,18 +224,18 @@ window.renderAt = function (t) {
     // zoom around the countertop so the move continues the wood zoom
     const fx = 540, fy = 900;
     cx.translate(fx, fy); cx.scale(s, s); cx.translate(-fx, -fy);
-    drawKitchen(t, FILL);
+    cx.drawImage(room, 0, 70, 1080, 1400);
     cx.restore();
-    const fg = cx.createLinearGradient(0, 1380, 0, 1490);
+    const fg = cx.createLinearGradient(0, 1340, 0, 1470);
     fg.addColorStop(0, 'rgba(255,255,255,0)'); fg.addColorStop(1, `rgba(255,255,255,${a})`);
-    cx.fillStyle = fg; cx.fillRect(0, 1380, W, 110);
-    cx.fillStyle = `rgba(255,255,255,${a})`; cx.fillRect(0, 1490, W, H);
+    cx.fillStyle = fg; cx.fillRect(0, 1340, W, 130);
+    cx.fillStyle = `rgba(255,255,255,${a})`; cx.fillRect(0, 1470, W, H);
 
     // palette dots + lines to where each colour sits
-    const order = [1, 2, 3, 0, 4]; // left→right by target x
+    const order = [4, 0, 2, 1, 3]; // left→right by target x
     order.forEach((pi, j) => {
       const p = PAL[pi];
-      const dx = 300 + j * 120, dy = 1530;
+      const dx = 300 + j * 120, dy = 1560;
       const pop = eBack(prog(t, 9.4 + j * 0.1, 9.8 + j * 0.1));
       const ln = eIO(prog(t, 9.9 + j * 0.15, 10.7 + j * 0.15));
       const tg = TARGETS[pi];
@@ -252,10 +254,11 @@ window.renderAt = function (t) {
     const e = eOut(prog(t, 11.2, 11.7));
     text('ERXAN MEBEL', 540, 1660, '900 76px Inter', '#1b1b1b', e, (1 - e) * 24);
     text('Жатын бөлмені түсіне дейін жобалаймыз', 540, 1745, '600 40px Inter', '#9a7046', e, (1 - e) * 24);
+    text('ЖИ визуализация', 540, 1830, '500 28px Inter', '#a8a8a4', e, (1 - e) * 24);
   }
 };
 
-Promise.all([document.fonts.ready, photoReady]).then(() => { window.renderAt(0); window.ready = true; });
+Promise.all([document.fonts.ready, photoReady, roomReady]).then(() => { window.renderAt(0); window.ready = true; });
 </script>
 </body>
 </html>
